@@ -20,6 +20,10 @@ echo "== Sandpile invariants =="
 node tools/sandpile-test.js || fail "sandpile checks failed"
 node tools/sandpile-moments.js quick || fail "sandpile moment scaling out of range"
 
+echo "== Ising: exact results and both samplers =="
+node tools/ising-test.js || fail "ising checks failed"
+node tools/ising-measure.js quick || fail "ising Binder/autocorrelation sanity failed"
+
 echo "== Harness rejects bad input =="
 if node tools/headless.js README.md >/dev/null 2>&1; then fail "headless.js accepted a page without step()"; fi
 echo "ok"
