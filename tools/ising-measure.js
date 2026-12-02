@@ -78,15 +78,15 @@ Promise.all(Array.from({ length: Math.min(os.cpus().length, jobs.length) }, laun
   console.log(`Binder cumulant U4 (Wolff); Tc = ${TC.toFixed(5)}`);
   console.log('T      ' + Ls.map(L => ('L=' + L).padStart(16)).join(''));
   for (const T of Ts) console.log(T.toFixed(3) + '  ' + Ls.map(L => { const r = binder.find(b => b.L === L && b.T === T); return (r.U.toFixed(4) + '±' + r.se.toFixed(4)).padStart(16); }).join(''));
-  // Crossing of L and 2L: linear interpolation of the difference between the grid points where it changes sign.
+  // Crossing of L and 2L: linear interpolation of U(2L) - U(L) between the two grid temperatures where it changes sign.
+  // (A straight-line fit over the whole window was my first try: the curves bend, and it missed Tc by 0.005-0.008.)
   const crossings = [];
   for (let a = 0; a + 1 < Ls.length; a++) {
     const d = Ts.map(T => binder.find(b => b.L === Ls[a + 1] && b.T === T).U - binder.find(b => b.L === Ls[a] && b.T === T).U);
-    // fit a line to d(T) over all points (it is near-linear in this narrow window) and take its zero
-    const n = Ts.length, mt = Ts.reduce((x, y) => x + y) / n, md = d.reduce((x, y) => x + y) / n;
-    let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (Ts[i] - mt) * (d[i] - md); sxx += (Ts[i] - mt) ** 2; }
-    const slope = sxy / sxx, Tx = mt - md / slope;
-    crossings.push({ L1: Ls[a], L2: Ls[a + 1], T: Tx });
+    const i = d.findIndex((v, j) => j + 1 < d.length && v > 0 && d[j + 1] <= 0);
+    if (i < 0) { console.log(`no crossing for L=${Ls[a]} / ${Ls[a + 1]} in this window`); continue; }
+    const Tx = Ts[i] + (Ts[i + 1] - Ts[i]) * d[i] / (d[i] - d[i + 1]);
+    crossings.push({ L1: Ls[a], L2: Ls[a + 1], T: +Tx.toFixed(5) });
     console.log(`crossing L=${Ls[a]} / ${Ls[a + 1]}: T = ${Tx.toFixed(4)} (off by ${(Tx - TC).toFixed(4)})`);
   }
   console.log('\nAutocorrelation time at Tc, in sweeps');

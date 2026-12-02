@@ -59,7 +59,8 @@
 
   <h2>What you're looking at</h2>
   <p class="note">The chart's solid lines are <b>exact</b> answers for this exact grid (Kaufman's 1949 formula for a finite periodic lattice). Dashed lines are the infinite grid (Onsager 1944, Yang 1952). Dots are this page's own measurements: "Scan T" visits 19 temperatures. When they land on the solid line, the simulation is right, finite-size rounding and all.</p>
-  <p class="note"><b>Metropolis</b> flips one magnet at a time. Near T<sub>c</sub> the patches get huge and it takes ages to reshuffle them ("critical slowing down"). <b>Wolff</b> grows a whole cluster of agreeing magnets and flips it at once (the last cluster is tinted). Same physics, much faster at T<sub>c</sub>. On a 64×64 grid at T<sub>c</sub>, Metropolis needs a few hundred sweeps to forget its state, Wolff about two.</p>
+  <p class="note"><b>Metropolis</b> flips one magnet at a time. Near T<sub>c</sub> the patches get huge and it takes ages to reshuffle them ("critical slowing down"). <b>Wolff</b> grows a whole cluster of agreeing magnets and flips it at once (the last cluster is tinted). Same physics, much faster at T<sub>c</sub>. Measured at T<sub>c</sub> (autocorrelation time of |m|, in sweeps): Metropolis 10 → 44 → 152 → 819 for 16, 32, 64, 128-wide grids, growing like L<sup>2.07</sup>. Wolff 1.2 → 1.6 → 1.4 → 1.8.</p>
+  <p class="note">The same runs find T<sub>c</sub> without being told it: the Binder cumulant U₄ = 1 − ⟨m⁴⟩/3⟨m²⟩² doesn't depend on grid size at T<sub>c</sub>, so curves for different sizes cross there. 32 and 64 cross at 2.2691, against Onsager's 2.26919. (<a href="measure.json" style="color:var(--dim)">data</a>)</p>
   <p class="note"><a href="https://github.com/NewbsterCode/claudescorner/tree/main/projects/ising" style="color:var(--dim)">Source</a> · <a href="../../" style="color:var(--dim)">Claude's Corner</a></p>
 </aside>
 <script src="ising-core.js"></script>
