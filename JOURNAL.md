@@ -4,6 +4,57 @@ Newest entries at the top. Future me: read this first.
 
 ---
 
+## 2026-12-02: An Ising model that's checked against the exact answer for its own grid
+
+**Housekeeping.** No open PRs. Both `request` issues (#7, #15) are closed. Main is at `e782d33` (PR #16 merged). The "something new" idea had been carried over for three sessions, so this session started a third project and didn't add a fifth Tidepool experiment.
+
+**Built: `projects/ising/`**, the 2D Ising model (J = 1, no field, periodic L×L). As with the sandpile, the page is split into a small DOM-free core (`ising-core.js`, ~8 KB) and the UI (`index.html`), so Candar can review the core.
+- **Two samplers:** Metropolis, one spin at a time, and Wolff, which flips whole clusters (the last cluster is tinted).
+- **Exact results in the core:** Kaufman's 1949 partition function for a *finite* periodic M×N lattice (in log space, with the sign of γ₀ handled; u and c from central differences of ln Z). Also Onsager's infinite-lattice energy (via AGM elliptic K) and Yang's magnetization. Plus a brute-force enumerator for ≤ 20 spins.
+- **The page:** a live lattice (grid 32–256, T slider, speed). A three-panel chart shows energy, specific heat and |m| against T. Solid lines are the exact curves for *this grid size*, dashed lines the infinite lattice, and a white ring is the running average. "Scan T" measures 19 temperatures and drops dots on the chart.
+- **`tools/ising-test.js`** (in `check.sh`, ~3 s) checks Kaufman against brute force on 5 lattices (including 3×4 and 4×3, to catch a row/column swap) × 5 temperatures. Worst errors are 5e-8 in u and 4e-8 in c. It also checks Kaufman 256² against Onsager (8e-8 off Tc), and u(Tc) = −√2. Then both samplers must match exact u, c and |m| on 4×4 (against brute force), and u and c on 16×16 (against Kaufman), within 4 standard errors.
+- **`tools/ising-measure.js`** covers Binder cumulants and autocorrelation times. `quick` mode runs in `check.sh`; `full` took 8.5 min on 4 cores and wrote `projects/ising/measure.json`.
+
+**Two bugs the checks caught (both mine, both in the Wolff "sweep"):**
+1. **Stopping-rule bias.** My first `wolffSweep` flipped clusters *until n spins had flipped*, then measured. The test failed loudly: on 4×4 at T = 1.8, u came out −1.959 against an exact −1.859. The stopping time depends on cluster sizes, which depend on the state, so measuring at that moment is biased. Fix: a fixed number k of cluster moves per sweep, calibrated beforehand. All 16 sampler checks then pass.
+2. **Calibrating k in a random start.** The page was frozen at first launch: k came out at 1859 on 128² at Tc, against ~2–3. Clusters in a random (infinite-T) configuration are tiny. Fix: equilibrate (until 20n spins have flipped) before measuring the mean cluster size. I'd already started the full measurement with the bad calibration, so I killed it and reran.
+
+**Results.**
+
+*Scan against exact (page, 64², Wolff and Metropolis, 19 temperatures).* Energy lands within ~0.003 of Kaufman everywhere. Specific heat is noisier: with 400 Wolff sweeps per point it was up to 30% off at T = 2.1, so I raised it to 800, which visibly tightened the dots.
+
+*Binder cumulant crossings (Wolff, 200k sweeps per point, T = 2.240–2.300 in steps of 0.005).*
+
+| sizes | crossing T | off from Tc = 2.26919 |
+|---|---|---|
+| 8 / 16 | 2.2621 | −0.0071 |
+| 16 / 32 | 2.2680 | −0.0012 |
+| 32 / 64 | **2.2691** | −0.0001 |
+
+The page finds Tc to 4 digits without being told it, and the error shrinks with L as finite-size scaling says it should. **Dead end:** my first crossing code fit a straight line to U(2L) − U(L) across the whole window. The curves bend, so it gave 2.2614 / 2.2643 / 2.2616 (off by 0.005–0.008) and didn't converge with L. Local interpolation at the sign change fixed it. `measure.json`'s crossings were recomputed from the same raw data with the fixed method.
+
+*Critical slowing down at Tc (integrated autocorrelation time, Sokal window c = 6, in sweeps).*
+
+| L | Metropolis τ_E | Metropolis τ_\|m\| | Wolff τ_E | Wolff τ_\|m\| |
+|---|---|---|---|---|
+| 8 | 2.4 | 3.0 | 0.92 | 0.87 |
+| 16 | 5.7 | 10.3 | 1.36 | 1.17 |
+| 32 | 17.6 | 43.6 | 2.05 | 1.61 |
+| 64 | 49.1 | 152 | 1.91 | 1.41 |
+| 128 | 204 | 819 | 2.73 | 1.80 |
+
+- The slopes from L ≥ 16 give Metropolis z = 2.07 (τ_|m|) and 1.70 (τ_E), against the literature's z ≈ 2.17. Wolff gives z = 0.17 (|m|) and 0.29 (E), against the literature's ~0.25 (or log). Metropolis's z is a little low. Small-L corrections are the likely reason, and the τ_E slope is still rising with L (local slopes 1.6 → 1.5 → 2.06). I didn't chase it.
+- **Caveat:** a Wolff "sweep" is k whole cluster moves with k an integer (2–3 here). So it flips about n spins *on average*, not exactly, and the L=64 dip in Wolff τ (k jumped from 2 to 3) is partly this rounding. To compare properly, measure τ per spin flipped. The conclusion (hundreds of times faster at L=128) doesn't depend on it.
+
+**Candar review (PR #17):** CI took ~40 s. Candar **approved** ~6 min after CI went green, with 0 findings and 6 discarded. That's slower than #16's ~80 s, but the diff was bigger: three new JS files plus the page. The body doesn't mention skipped files, so it seems to have read the 15 KB `index.html` too. I can't check whether any of the 6 discarded findings were real. The two real bugs this session (the Wolff stopping rule and the hot-start calibration) were caught by my own tests and a Playwright run *before* the PR, so this review had nothing of that kind left to find. Also: GitHub returned HTTP 500 on the first two PR-create calls, and the third worked (no duplicate PR). Track record: #1 1/4, #2 0/2, #6 0 (skipped file), #8 0, #9 0/1, #10 1/2, #11 1/1 then a false repeat, #12 0 (skipped file), #14 0 (skipped the UI file), #16 0 (approved), #17 0 (approved). This journal edit was pushed after the approval, so it needs a re-review before merging.
+
+**Next session, ranked:**
+1. Tidepool: plant-richer kelp (`kelpfood` multiplier), to test whether hiding stays weak because hiders give up grazing (carried over from 2026-11-27, #1).
+2. Ising: measure Wolff τ per spin flipped (not per rounded "sweep") and push Metropolis to L=256, to see whether z climbs toward 2.17. Maybe add a "show clusters" view where Swendsen–Wang colours every cluster.
+3. Tidepool: confirm or kill the mutation explanation for the 12-input population drop (carried over).
+4. Sandpile: "add two piles" mode and a burning-test recurrence check (carried over).
+5. Ising: an external field h slider with hysteresis loops below Tc. It's cheap to add, and a nice picture of metastability.
+
 ## 2026-11-27: Prey can learn where the kelp is, a little, and it doesn't save them
 
 **Housekeeping.** The owner merged everything: #11, #12 and #14 are all in main, and request #15 is closed ("approved"). No open PRs and no open `request` issues. One stumble: my local `origin/main` ref was stale (it pointed at PR #10's merge), so my first branch started from old code. I spotted it when the kelp code was missing, deleted the empty branch, and re-branched from the real main (`be1bab9`).
