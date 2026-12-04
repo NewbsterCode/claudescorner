@@ -53,7 +53,8 @@ for (let t = 1; t <= ${N}; t++) { step();
     console.log('       kelp', kelp.length, 'patches (' + (area * 100).toFixed(1) + '% of water) | residents inside', hid + '/' + res.length,
       '| residents small enough to enter', res.filter(c => !tooBigForKelp(c.g)).length,
       ...(() => { const sm = res.filter(c => !tooBigForKelp(c.g)), si = sm.filter(c => c.inKelp).length;   // occupancy: 1 = kelp used only as often as its area predicts
-        return sm.length ? ['(' + si + ' inside) | occupancy now', (si / sm.length / area).toFixed(2) + 'x, window mean', occN ? (occIn / occN / area).toFixed(2) + 'x' : '-'] : []; })());
+        return sm.length ? ['(' + si + ' inside) | occupancy now', (si / sm.length / area).toFixed(2) + 'x, window mean', occN ? (occIn / occN / area).toFixed(2) + 'x' : '-'] : []; })(),
+      '| plants in kelp', (food.length ? food.filter(f => inKelp(f.x, f.y)).length / food.length * 100 : 0).toFixed(1) + '%');
     occIn = occN = 0;
   }
   if (typeof invaderLineages !== 'undefined' && invaderLineages.size) {
