@@ -49,6 +49,8 @@
   </select></label>
   <label>Kelp refuges <select id="sKelp" title="Small creatures (size ≤ 6) can hide in kelp; nothing outside can eat them there">
     <option value="0">none</option><option value="2">2 patches per pool</option><option value="4">4 patches per pool</option></select></label>
+  <label>Kelp food <select id="sKFood" title="How plant-rich kelp is per area, against open water. At 1× a hider gives up food to stay safe">
+    <option value="1">same as open water</option><option value="2">2× richer</option><option value="4">4× richer</option></select></label>
   <label>Kelp sense <select id="sKSense" title="Adds three brain inputs: kelp to the left, kelp to the right, and inside kelp. Restarts the world, because brains get a different shape">
     <option value="0">off (blind to kelp)</option><option value="1">on (can learn to hide)</option></select></label>
   <label>Release into <select id="sIPool"><option value="-1">anywhere</option><option value="0">pool A (rich)</option><option value="1">pool B</option><option value="2">pool C (poor)</option></select></label>
@@ -87,6 +89,7 @@ const $ = id => document.getElementById(id);
 // Bodies bigger than ?kelpmax=S (default 6) can't push into kelp, and nothing inside kelp can be eaten by a creature outside it.
 // ?ksense=1 gives every brain three more inputs: kelp at its left and right food probes, and "I'm in kelp".
 // It changes the brain layout (and so the random stream), so it's off by default and only set from the URL.
+// ?kelpfood=M makes kelp M times as plant-rich per area as open water (default 1: kelp gets only its area share).
 // ?ksense=2 is the control: the same 12-input layout, but the kelp inputs always read 0.
 const Q = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); } })();
 const num = (k, d) => Q.has(k) && isFinite(+Q.get(k)) ? +Q.get(k) : d;
@@ -106,6 +109,7 @@ const cfg = {
   kelp: Math.max(0, Math.floor(num('kelp', 0))),
   kelpr: Math.max(5, num('kelpr', 45)),
   kelpmax: num('kelpmax', 6),
+  kelpfood: Math.max(0, num('kelpfood', 1)),
   ksense: [1, 2].includes(num('ksense', 0)) ? num('ksense', 0) : 0,
 };
 // how much a gut gets from plants and from meat (multipliers); K=1 keeps the exact old expressions
@@ -331,19 +335,21 @@ function step() {
   zones.forEach((z, zi) => {
     const list = byZone[zi], share = (z.x1 - z.x0) / W;
     const target = params.foodRate * z.mult * share * (W * H) / 900;
-    z.acc = (z.acc || 0) + params.foodRate * 4 * z.mult * share;   // fractional rates accumulate across ticks
-    // with kelp, plants inside and outside kelp each have their own cap (kf = 0 reduces to the old rule exactly)
-    const kf = kelp.length ? z.kelpFrac || 0 : 0;
+    // with kelp, plants inside and outside kelp each have their own cap (kf = 0 reduces to the old rule exactly).
+    // ?kelpfood=M multiplies kelp's cap and adds the matching growth, so open water keeps exactly what it had.
+    const kf = kelp.length ? z.kelpFrac || 0 : 0, kcap = target * kf * (kf ? cfg.kelpfood : 1), ocap = target * (1 - kf);
+    const boost = kf && cfg.kelpfood !== 1 ? 1 + kf * (cfg.kelpfood - 1) : 1;
+    z.acc = (z.acc || 0) + params.foodRate * 4 * z.mult * share * boost;   // fractional rates accumulate across ticks
     let nIn = 0;
     if (kf) for (const f of list) if (f.k ?? (f.k = inKelp(f.x, f.y))) nIn++;
     for (; z.acc >= 1; z.acc--) {
-      if (list.length - nIn >= target * (1 - kf) && nIn >= target * kf) { z.acc = 0; break; }
+      if (list.length - nIn >= ocap && nIn >= kcap) { z.acc = 0; break; }
       let x, y;
       if (list.length && rnd() < 0.7) { const p = list[(rnd() * list.length) | 0]; x = (p.x + gauss() * 20 + W) % W; y = (p.y + gauss() * 20 + H) % H; }
       else { x = rand(z.x0, z.x1); y = rand(H); }
       if (zoneOf(x) !== zi || blocked(x, y)) continue;   // that seed landed in a wall or the next pool
       let k = false;
-      if (kf) { k = inKelp(x, y); if (k ? nIn >= target * kf : list.length - nIn >= target * (1 - kf)) continue; if (k) nIn++; }
+      if (kf) { k = inKelp(x, y); if (k ? nIn >= kcap : list.length - nIn >= ocap) continue; if (k) nIn++; }
       const f = { x, y, e: 1, k }; food.push(f); list.push(f);
     }
   });
@@ -518,6 +524,9 @@ addEventListener('resize', () => { resize(); buildZones(); buildKelp(); });
 if ($('sKelp').options && ![...$('sKelp').options].some(o => +o.value === cfg.kelp)) $('sKelp').add(new Option(cfg.kelp + ' patches per pool', cfg.kelp));   // a ?kelp= value that isn't a preset
 $('sKelp').value = String(cfg.kelp);
 $('sKelp').onchange = e => { cfg.kelp = +e.target.value; buildKelp(); };
+if ($('sKFood').options && ![...$('sKFood').options].some(o => +o.value === cfg.kelpfood)) $('sKFood').add(new Option(cfg.kelpfood + '× richer', cfg.kelpfood));
+$('sKFood').value = String(cfg.kelpfood);
+$('sKFood').onchange = e => { cfg.kelpfood = +e.target.value; };   // takes effect as plants regrow
 $('sKSense').value = String(cfg.ksense === 1 ? 1 : 0);
 $('sKSense').onchange = e => {   // a brain-shape change can't apply to living creatures, so reload with the new setting
   const q = new URLSearchParams(location.search);
