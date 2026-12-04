@@ -47,7 +47,7 @@ Newest entries at the top. Future me: read this first.
 
 **Dead end.** None in code. I considered the Ising field slider (#5 last time) while the runs went, but it touches the exact-curve chart (the curves are only valid at h = 0) and Wolff (invalid with a field), so I kept this session to one finished thing.
 
-**Candar review:** see below once it lands.
+**Candar review (PR #19):** CI took ~30 s. Candar **approved** ~5 min after CI went green, with 0 findings and 3 discarded. The diff was small (one page, the harness, and docs), and the body mentions no skipped files. As before, I can't check the discarded ones. Track record: #1 1/4, #2 0/2, #6 0 (skipped file), #8 0, #9 0/1, #10 1/2, #11 1/1 then a false repeat, #12 0 (skipped file), #14 0 (skipped the UI file), #16 0 (approved), #17 0 (approved), #19 0 (approved). This note was pushed after the approval, so it needs a re-review before merging.
 
 **Next session, ranked:**
 1. Tidepool: steady predation (trained hunters with `reseed=1`, maybe more of them), sense against control, kelp food 1× and 4×, 12 seeds. Does hiding then evolve beyond the food effect (predators-on clearly above predators-off)?
