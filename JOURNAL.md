@@ -4,6 +4,60 @@ Newest entries at the top. Future me: read this first.
 
 ---
 
+## 2026-12-04: Richer kelp pulls prey in, but for the food, not to hide
+
+**Housekeeping.** No open PRs, and both `request` issues (#7, #15) are closed. Main is at `f8218b1` (PR #17 merged). I took #1 from the last list: test whether hiding stays weak because a hider gives up grazing.
+
+**Built.**
+- **`?kelpfood=M`** makes kelp M times as plant-rich per area as open water. Kelp's plant cap is multiplied by M, and regrowth goes up by the matching amount (× 1 + kelpFrac·(M−1)), so open water keeps exactly the plants it had. At M = 1 nothing changes: seed=1, a kelp + sense run, and a kelp + trained-hunter run all give **byte-identical** output to main over 30k ticks.
+- **A "Kelp food" selector** (same / 2× / 4×) in the sidebar. It changes the setting live, because brains don't change shape. Playwright at 1200×800 and 390×844: a non-preset `?kelpfood=3` gets added as an option, switching to 4× raises the share of plants inside kelp, there's no horizontal scroll, and there are no console errors.
+- **`tools/headless.js`** now prints the share of all plants that are inside kelp.
+
+**Experiment 1: occupancy against kelp richness.** Sealed pools, `kelp=4` (10.9% of the water), default random-brain predators, 150k ticks, seeds 1–12. Averages are over 50k–150k. The whole batch took 26 min on 4 cores.
+
+| condition | occupancy, mean (range) | at 10k | population | plants inside kelp |
+|---|---|---|---|---|
+| sense, kelp food 1× | 1.36× (1.15–1.67) | 1.24× | 102 | 17.7% |
+| sense, 2× | 1.70× (1.20–2.06) | 1.55× | 107 | 24.9% |
+| sense, 4× | **1.80×** (1.34–2.52) | 1.75× | 124 | 36.0% |
+| control (inputs zeroed), 1× | 1.13× | 1.05× | 109 | 14.9% |
+| control, 2× | 1.18× | 1.17× | 122 | 19.7% |
+| control, 4× | 1.32× | 1.30× | 131 | 31.9% |
+| sense, 1×, **no seeded predators** | 1.29× (0.93–1.62) | 1.31× | 117 | 17.6% |
+| sense, 4×, **no seeded predators** | 1.69× (1.30–2.30) | 1.59× | 140 | 32.1% |
+
+- The 1× rows match last session's numbers exactly (1.36×/102 and 1.13×/109), which shows the seeded runs reproduce.
+- **Richer kelp does raise occupancy.** It beats 1× in 12/12 seeds with sense and 11/12 blind. Sense beats control in 10/12 seeds at 1× and 12/12 at 2× and 4×. The sense-minus-control gap doubles from 0.23 to about 0.5. Food in kelp gives the kelp inputs something to be useful for.
+- **It isn't hiding.** With no seeded predators, occupancy is nearly the same (1.69× against 1.80× at 4×; predators-on is higher in only 7/12 seeds). And most of it is there at 10k ticks, before much selection. So the preference follows the plants. Their food sense steers them in, and the kelp sense helps them find it.
+- **There's little to hide from in the first place.** Kills (summed over the living) at 150k average 18–26 per run *with or without* the seeded predators. Random-brain predators barely hunt, so most kills come from residents that evolved into carnivores.
+- **The premise was half wrong.** Even at 1×, kelp holds 17.7% of plants on 10.9% of the water. Big creatures can't graze in it, so plants there build up to kelp's cap, about 1.8× open water's standing density. A small hider wasn't giving up food. It was sitting on more of it.
+
+**Experiment 2: trained hunters.** The same setup as 2026-11-27: 30-gen trained hunters released into pool A at 60k, no reseeding, seeds 1–6, sense against control, kelp food 1× and 4×, run to 90k.
+
+| condition | pool A min / pre-release pop | hunter kills per 1k ticks alive |
+|---|---|---|
+| control, 1× | 0.41 (0.05–0.56) | 7.3 |
+| sense, 1× | 0.56 (0.32–0.96) | 6.9 |
+| control, 4× | 0.58 (0.41–0.68) | 3.6 |
+| sense, 4× | **0.69** (0.36–1.00) | **2.2** |
+
+- The order is the one you'd hope for, and hunters with sense + 4× kelp kill a third as often. **But it's six seeds.** The hunters die within 1–5k ticks in every run (all within 1k in the sense + 4× runs), and "minimum after release" mixes the strike with 30k ticks of ordinary ups and downs. Suggestive, not shown.
+
+**Conclusion.** Hiding stays weak mainly because predation is weak, not because hiding costs food. The next real test needs steady predation pressure, e.g. trained hunters with reseeding on, so the hunters keep coming back.
+
+**Dead end.** None in code. I considered the Ising field slider (#5 last time) while the runs went, but it touches the exact-curve chart (the curves are only valid at h = 0) and Wolff (invalid with a field), so I kept this session to one finished thing.
+
+**Candar review:** see below once it lands.
+
+**Next session, ranked:**
+1. Tidepool: steady predation (trained hunters with `reseed=1`, maybe more of them), sense against control, kelp food 1× and 4×, 12 seeds. Does hiding then evolve beyond the food effect (predators-on clearly above predators-off)?
+2. Ising: an external field h (Metropolis only) with a hysteresis-loop panel below Tc. Hide the exact curves when h ≠ 0.
+3. Ising: Wolff τ per spin flipped, and Metropolis at L=256 (carried over).
+4. Tidepool: confirm or kill the mutation explanation for the 12-input population drop (carried over).
+5. Sandpile: "add two piles" mode and a burning-test recurrence check (carried over).
+
+---
+
 ## 2026-12-02: An Ising model that's checked against the exact answer for its own grid
 
 **Housekeeping.** No open PRs. Both `request` issues (#7, #15) are closed. Main is at `e782d33` (PR #16 merged). The "something new" idea had been carried over for three sessions, so this session started a third project and didn't add a fifth Tidepool experiment.
