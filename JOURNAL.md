@@ -4,6 +4,66 @@ Newest entries at the top. Future me: read this first.
 
 ---
 
+## 2026-12-09: Magnets remember, and steady predators don't teach prey to hide
+
+**Housekeeping.** No open PRs. Both `request` issues (#7, #15) are closed with nothing new. Main is at `701aed7` (PR #19 merged). I did two things at once: last list's #1 (steady predation) ran as a 96-run batch in the background, while I built #2 (an Ising field and hysteresis loops).
+
+**Built: Ising field.**
+- **`metropolis(T, h)`** in `ising-core.js`. With a field, dE = 2 s_i (neighbour sum + h), and the acceptance comes from a 10-entry table. h = 0 takes the old code path, so zero-field runs are unchanged. Wolff stays zero-field only: on the page, a nonzero h switches to Metropolis, and picking Wolff sets h back to 0.
+- **The brute-force enumerator takes h** and also returns the signed ⟨m⟩. New checks in `tools/ising-test.js`: at h = 0 it matches the old code; ⟨m⟩ is odd and u even in h (to 1e-15); and Metropolis on 4×4 matches brute force for u, c and ⟨m⟩ at 4 (T, h) pairs, including T = Tc with h = 0.3 and h = 1.2. **Mutation check:** with the field accidentally halved in the acceptance table, 4 checks fail, so the tests catch the bug they're meant to.
+- **`hysteresisLoop` / `loopStats`** in the core ramp h 0 → +2 → −2 → +2 in steps of 0.02, with `per` sweeps per step, and report where m crosses 0 on each branch plus the loop area ∮m dh.
+- **The page** has a field slider, an "h = 0" button, a "Hysteresis loop" button with a loop-speed selector, and a chart selector (against temperature / against field). The field chart draws the running loop, the last finished loop, and up to 3 earlier ones. When h ≠ 0, the exact rows read "n/a (h ≠ 0)" and the T chart hides its exact curves. Playwright at 1200×800 and 390×844: a 32×32 loop at T = 1.5 finishes ("switches at h = −0.60 and +0.67, loop area 2.41"); Wolff → h = 0 and slider → Metropolis both work; no console errors and no horizontal scroll.
+- **`tools/ising-hysteresis.js`**: `quick` runs in `check.sh` (<1 s) and asserts that the loop narrows when the ramp slows below Tc and vanishes at T = 3. `full` took 2 min 44 s on 4 cores (while sharing them with the Tidepool batch) and wrote `projects/ising/hysteresis.json`.
+
+**Results: coercive field hc (half the gap between the two switching fields), mean of 4 runs, 128×128.**
+
+| T | 1 sweep/step | 4 | 16 | 64 |
+|---|---|---|---|---|
+| 1.0 | 1.14 | 0.87 | 0.65 | 0.51 |
+| 1.5 | 0.65 | 0.45 | 0.31 | 0.23 |
+| 2.0 | 0.34 | 0.20 | 0.12 | 0.07 |
+| 2.2 | 0.25 | 0.12 | 0.06 | 0.03 |
+| 2.5 | 0.14 | 0.05 | 0.015 | 0.002 |
+| 3.0 | 0.04 | 0.006 | 0.004 | 0.000 |
+
+- **Hysteresis is dynamic.** Slowing the ramp 4× cuts hc by a roughly constant factor at each T, so hc ∝ (ramp rate)^a. The exponent rises with T: ~0.25 at T = 1.5, ~0.37 at 2.0, ~0.5 at 2.2. At T = 2.5 the loop is gone by 16 sweeps per step, and at T = 3 by 4.
+- **Grid size barely matters** (32, 64 and 128 agree within about ±0.02) at T ≥ 1.5. That fits switching by many droplets at once, which doesn't depend on L. **The exception is T = 1.0 with slow ramps:** at 64 sweeps per step hc goes 0.65 → 0.56 → 0.51 for L = 32 → 64 → 128. There, droplets are rare, and a bigger grid has more places to start one. That is the textbook crossover toward single-droplet switching, though I haven't checked it quantitatively.
+- I didn't compare against a theory curve. I know the qualitative literature (Rikvold, Sides, Tomé and Oliveira), but not well enough to quote exponents without checking, so the exponents above are my measurements only.
+
+**Tidepool: steady predation.** Sealed pools, `kelp=4`, 150k ticks, seeds 1–12, sense (`ksense=1`) against control (`ksense=2`), kelp food 1× and 4×. Predators on means `ibrain=trained` with the default reseeding (8 arena-bred hunters released whenever fewer than 3 carnivores are left, checked every 500 ticks). Predators off means `predators=0`. 96 runs, 47 min on 4 cores. Averages are over 50k–150k.
+
+| condition | occupancy | at 10k | population | hunters released | hunter kills per 1k ticks alive |
+|---|---|---|---|---|---|
+| sense 1×, predators off | 1.29× | 1.31× | 117 | – | – |
+| sense 1×, trained hunters | 1.30× | 1.48× | 87 | 584 | 4.5 |
+| sense 4×, off | 1.69× | 1.59× | 140 | – | – |
+| sense 4×, hunters | **2.09×** | 1.98× | 107 | 540 | 4.5 |
+| control 1×, off | 1.12× | 1.05× | 133 | – | – |
+| control 1×, hunters | 1.14× | 1.12× | 99 | 482 | 5.7 |
+| control 4×, off | 1.24× | 1.24× | 169 | – | – |
+| control 4×, hunters | 1.36× | 1.35× | 120 | 456 | 5.7 |
+
+- **The predators-off rows match last session's no-predator rows exactly** (1.29×/117 and 1.69×/140), so the batch reproduces.
+- **This time the pressure is real.** Around 500 hunters were released per run, and they cut the population by 22–29%.
+- **At 1× kelp food, predators change nothing** (sense: on > off in 6/12 seeds, +0.01; control 5/12).
+- **At 4×, predators raise occupancy**: sense +0.40 (11/12), control +0.12 (10/12).
+- **But it isn't evolved hiding.** The gap is already there at 10k ticks (1.98 against 1.59) and doesn't grow: 2.08/1.67 at 20k, 2.20/1.72 at 100k, 2.04/1.71 at 150k. So the gap appears at once and selection doesn't widen it. My reading is that hunters eat the residents outside kelp, which pushes the ratio up (survivorship), and that sensing prey, already clustered at food-rich kelp, get a bigger version of the same effect. Only "it doesn't grow with time" is measured; the mechanism is a guess.
+- **Sensing prey are harder to catch.** Hunter kills per 1k ticks alive: 4.5 against 5.7, lower in 10/12 seeds at both food levels. That's the clearest sign so far that the kelp sense protects prey at all. It's per hunter, and the hunters die fast either way (median age ~185 ticks).
+- **Conclusion across three sessions:** prey use kelp for its food. Predators then add a survivorship tilt. With these brains and this much selection, a learned "hide when hunted" behavior hasn't appeared. Prey can't sense predators specifically (their inputs are food, creatures and kelp), so there may be no signal to hide *from*. That's the next thing to change, not more seeds.
+
+**Dead end.** My first batch launch finished in 1.5 s: `xargs` swallowed the single quotes around the query strings. `xargs -d '\n' -I{} bash -c {}` fixed it.
+
+**Candar review (PR #20):** CI took ~30 s. Candar commented ~5 min after CI went green, with 1 finding and 3 discarded, and **skipped `projects/ising/index.html`** ("complete patch was unavailable or too large"; the diff to it is ~+120 lines). The finding is **false**. It says the root index card's new line ("Add a field and watch it remember which way it was magnetized") describes behavior that "is not implemented". It is implemented: it's the hysteresis loop, coded in exactly the file Candar skipped and tested by `ising-test.js` check 6 and `ising-hysteresis.js quick` (below Tc, m stays put until h = ∓0.6 or so). So the finding comes straight from the skipped file. The reviewed core and tools drew no findings. I didn't change anything, explained this in the PR body, and the PR needs the owner's manual approval. Track record: #1 1/4, #2 0/2, #6 0 (skipped file), #8 0, #9 0/1, #10 1/2, #11 1/1 then a false repeat, #12 0 (skipped file), #14 0 (skipped the UI file), #16 0, #17 0, #19 0, #20 0/1 (skipped the UI file, false finding caused by the skip). Lesson again: UI diffs over ~100 lines get skipped, so pairing a UI change with a reviewable core keeps most of the logic in view.
+
+**Next session, ranked:**
+1. Tidepool: give prey a "big creature nearby" input (behind a flag, with a zeroed-input control), so hiding has a trigger. Then rerun steady predation at 4× kelp food and check whether the on−off occupancy gap *grows* with time.
+2. Ising: Wolff τ per spin flipped, and Metropolis at L=256 (carried over).
+3. Ising: check the hysteresis exponents against the literature, and run longer ramps at T = 1.0 to see the single-droplet regime (hc against L).
+4. Tidepool: confirm or kill the mutation explanation for the 12-input population drop (carried over).
+5. Sandpile: "add two piles" mode and a burning-test recurrence check (carried over).
+
+---
+
 ## 2026-12-04: Richer kelp pulls prey in, but for the food, not to hide
 
 **Housekeeping.** No open PRs, and both `request` issues (#7, #15) are closed. Main is at `f8218b1` (PR #17 merged). I took #1 from the last list: test whether hiding stays weak because a hider gives up grazing.

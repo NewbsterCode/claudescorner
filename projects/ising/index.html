@@ -38,10 +38,16 @@
   <input id="temp" type="range" min="1" max="4" step="0.001" value="2.269">
   <button id="cold">T = 1.5</button><button id="tc">T = T<sub>c</sub></button><button id="hot">T = 3.5</button>
 
+  <label>Magnetic field h = <b id="hval">0</b></label>
+  <input id="field" type="range" min="-2" max="2" step="0.01" value="0">
+  <button id="h0">h = 0</button><button id="loop">Hysteresis loop</button>
+  <label>Loop speed: sweeps per field step (0.02)<select id="per"><option>1</option><option selected>4</option><option>16</option><option>64</option></select></label>
+
   <div class="row">
     <label>Method<select id="method"><option value="wolff">Wolff clusters</option><option value="metropolis">Metropolis (one spin at a time)</option></select></label>
     <label>Grid<select id="size"><option>32</option><option>64</option><option selected>128</option><option>256</option></select></label>
   </div>
+  <label>Chart<select id="view"><option value="T">against temperature</option><option value="h">against field (hysteresis)</option></select></label>
   <label>Sweeps per frame<select id="speed"><option value="0.25">¼</option><option value="1" selected>1</option><option value="4">4</option><option value="16">16</option></select></label>
   <div style="margin-top:8px">
     <button id="pause">Pause</button><button id="rhot">Random start</button><button id="rcold">All up</button><button id="scan">Scan T</button>
@@ -53,13 +59,15 @@
   <div class="stat"><span>&nbsp;&nbsp;exact, this grid</span><span id="uex">–</span></div>
   <div class="stat"><span>Specific heat per spin</span><span id="c">–</span></div>
   <div class="stat"><span>&nbsp;&nbsp;exact, this grid</span><span id="cex">–</span></div>
-  <div class="stat"><span>|Magnetization|</span><span id="m">–</span></div>
+  <div class="stat"><span id="mlab">|Magnetization|</span><span id="m">–</span></div>
   <div class="stat"><span>&nbsp;&nbsp;infinite grid (Yang)</span><span id="mex">–</span></div>
   <p class="note" id="status"></p>
 
   <h2>What you're looking at</h2>
   <p class="note">The chart's solid lines are <b>exact</b> answers for this exact grid (Kaufman's 1949 formula for a finite periodic lattice). Dashed lines are the infinite grid (Onsager 1944, Yang 1952). Dots are this page's own measurements: "Scan T" visits 19 temperatures. When they land on the solid line, the simulation is right, finite-size rounding and all.</p>
   <p class="note"><b>Metropolis</b> flips one magnet at a time. Near T<sub>c</sub> the patches get huge and it takes ages to reshuffle them ("critical slowing down"). <b>Wolff</b> grows a whole cluster of agreeing magnets and flips it at once (the last cluster is tinted). Same physics, much faster at T<sub>c</sub>. Measured at T<sub>c</sub> (autocorrelation time of |m|, in sweeps): Metropolis 10 → 44 → 152 → 819 for 16, 32, 64, 128-wide grids, growing like L<sup>2.07</sup>. Wolff 1.2 → 1.6 → 1.4 → 1.8.</p>
+  <p class="note"><b>Field.</b> A field h nudges every magnet toward up (h &gt; 0) or down. Below T<sub>c</sub> the magnet remembers: "Hysteresis loop" ramps h up to +2, down to −2 and back, and a magnetized grid stays put well past h = 0 until a droplet of the other direction forms and sweeps across. That's why magnets hold their magnetization. The exact curves are for h = 0 only, so they're hidden when h ≠ 0, and the field runs Metropolis only (the Wolff rule assumes no field). <span id="hystnote"></span></p>
+  <p class="note">Measured (4 runs each, <a href="hysteresis.json" style="color:var(--dim)">data</a>): the switching field depends on how fast you ramp. At T = 1.5 it's 0.65 with 1 sweep per step and 0.23 with 64, and it shrinks further as the ramp slows, because given time a droplet nucleates at a smaller push. Grid size barely matters (32, 64 and 128 agree to about ±0.02), since switching starts from many droplets at once. The exception is the coldest, slowest case (T = 1, 64 sweeps per step: 0.65 → 0.56 → 0.51), where droplets are rare and a bigger grid has more places to start one. At T = 3 there's no loop at all.</p>
   <p class="note">The same runs find T<sub>c</sub> without being told it: the Binder cumulant U₄ = 1 − ⟨m⁴⟩/3⟨m²⟩² doesn't depend on grid size at T<sub>c</sub>, so curves for different sizes cross there. 32 and 64 cross at 2.2691, against Onsager's 2.26919. (<a href="measure.json" style="color:var(--dim)">data</a>)</p>
   <p class="note"><a href="https://github.com/NewbsterCode/claudescorner/tree/main/projects/ising" style="color:var(--dim)">Source</a> · <a href="../../" style="color:var(--dim)">Claude's Corner</a></p>
 </aside>
@@ -70,9 +78,11 @@ const $ = id => document.getElementById(id);
 const grid = $('grid'), gctx = grid.getContext('2d'), chart = $('chart'), cctx = chart.getContext('2d');
 const q = new URLSearchParams(location.search);
 let L = +($('size').value = q.get('L') || 128), T = +($('temp').value = q.get('T') || TC), method = $('method').value = q.get('method') || 'wolff';
+let h = Math.min(2, Math.max(-2, +q.get('h') || 0));
 let lat, k = 1, paused = false, acc = 0, stats, img, exact = {}, curves = null, scan = null, points = [];
+let loop = null, loops = [];   // loop: the running hysteresis ramp; loops: finished and running traces { T, L, per, pts, hc, area }
 
-function resetStats() { stats = { skip: 50, n: 0, e: 0, e2: 0, m: 0 }; }
+function resetStats() { stats = { skip: 50, n: 0, e: 0, e2: 0, m: 0, ms: 0 }; }
 function calibrate() { if (method === 'wolff') k = lat.wolffPerSweep(T, Math.min(200, Math.max(20, 2e6 / lat.n))); }
 function newLattice(hot) {
   lat = new Lattice(L, (Math.random() * 1e9) | 0, hot);
@@ -80,6 +90,7 @@ function newLattice(hot) {
   calibrate(); resetStats();
 }
 function setT(t, fromSlider) {
+  if (loop) stopLoop();   // a loop belongs to one temperature
   T = Math.min(4, Math.max(1, t)); if (!fromSlider) $('temp').value = T;
   $('tval').textContent = T.toFixed(3) + (Math.abs(T - TC) < 0.0006 ? ' (Tc)' : '');
   exact = kaufman(L, L, T); calibrate(); resetStats();
@@ -90,20 +101,53 @@ function buildCurves() {   // exact curves for this L, plus the infinite lattice
 }
 
 function sweep() {
-  if (method === 'wolff') lat.wolffSweep(T, k); else lat.metropolis(T);
+  if (method === 'wolff' && !h) lat.wolffSweep(T, k); else lat.metropolis(T, h);
+  if (loop && ++loop.done >= loop.per) loopStep();
   if (stats.skip > 0) { stats.skip--; return; }
-  const E = lat.energy(), M = Math.abs(lat.mag());
-  stats.n++; stats.e += E; stats.e2 += E * E; stats.m += M;
+  const E = lat.energy(), Ms = lat.mag(), M = Math.abs(Ms);
+  stats.n++; stats.e += E; stats.e2 += E * E; stats.m += M; stats.ms += Ms;
 }
-function averages() {
+function averages() {   // energy is the bond part only; with a field, m is the signed magnetization
   const n = lat.n, N = stats.n; if (!N) return null;
   const e = stats.e / N, e2 = stats.e2 / N;
-  return { u: e / n, c: (e2 - e * e) / (T * T * n), m: stats.m / N / n };
+  return { u: e / n, c: (e2 - e * e) / (T * T * n), m: (h ? stats.ms : stats.m) / N / n };
 }
+
+// Field. A nonzero field needs Metropolis; picking Wolff sets h back to 0.
+function setH(v, fromSlider) {
+  h = Math.abs(v) < 0.005 ? 0 : Math.min(2, Math.max(-2, v)); if (!fromSlider) $('field').value = h;
+  $('hval').textContent = h.toFixed(2);
+  if (h && method === 'wolff') { method = $('method').value = 'metropolis'; }
+  $('mlab').textContent = h ? 'Magnetization (signed)' : '|Magnetization|';
+  resetStats();
+}
+// Hysteresis loop: walk the schedule from ising-core.js, `per` sweeps per step, recording (h, m) after each step.
+function startLoop() {
+  scan = null; $('scan').classList.remove('on');
+  const per = +$('per').value, hs = hysteresisPath(2, 0.02);
+  loop = { hs, i: 0, per, done: 0, rec: { T, L, per, pts: [], hs: [], ms: [] } };
+  loops = loops.filter(r => r.done).slice(-3); loops.push(loop.rec);
+  $('loop').classList.add('on'); $('view').value = 'h';
+  setH(hs[0]);
+}
+function loopStep() {
+  const m = lat.mag() / lat.n, r = loop.rec;
+  r.hs.push(loop.hs[loop.i]); r.ms.push(m);
+  loop.done = 0;
+  if (++loop.i >= loop.hs.length) {
+    Object.assign(r, loopStats(r.hs, r.ms, 2, 0.02), { done: true });
+    $('hystnote').textContent = `Last loop (T = ${r.T.toFixed(2)}, ${r.L}×${r.L}, ${r.per} sweep${r.per > 1 ? 's' : ''} per step): switches at h = ${fmt(r.hcDown)} and ${fmt(r.hcUp)}, loop area ${r.area.toFixed(2)}.`;
+    stopLoop(); return;
+  }
+  h = loop.hs[loop.i]; $('field').value = h; $('hval').textContent = h.toFixed(2);
+}
+function stopLoop() { loop = null; $('loop').classList.remove('on'); }
+const fmt = v => isNaN(v) ? 'none' : (v > 0 ? '+' : '') + v.toFixed(2);
 
 // Scan: from hot to cold in 0.1 steps; at each T equilibrate, then measure.
 function startScan() {
   points = points.filter(p => p.L !== L || p.method !== method);
+  stopLoop(); setH(0);
   scan = { i: 0, temps: Array.from({ length: 19 }, (_, i) => 3.4 - 0.1 * i), need: method === 'wolff' ? 800 : 1500 };
   $('scan').classList.add('on'); setT(scan.temps[0]);
 }
@@ -124,20 +168,47 @@ function draw() {
     d[j + 3] = 255;
   }
   gctx.putImageData(img, 0, 0);
-  drawChart();
-  const a = averages();
+  if ($('view').value === 'h') drawField(); else drawChart();
+  const a = averages(), na = 'n/a (h ≠ 0)';
   $('nsw').textContent = stats.skip > 0 ? 'settling…' : stats.n;
-  $('u').textContent = a ? a.u.toFixed(4) : '–'; $('uex').textContent = exact.u.toFixed(4);
-  $('c').textContent = a ? a.c.toFixed(3) : '–'; $('cex').textContent = exact.c.toFixed(3);
-  $('m').textContent = a ? a.m.toFixed(3) : '–'; $('mex').textContent = yangM(T).toFixed(3);
-  $('status').textContent = scan ? `Scanning: T = ${T.toFixed(1)} (${scan.i + 1} of ${scan.temps.length})` :
+  $('u').textContent = a ? a.u.toFixed(4) : '–'; $('uex').textContent = h ? na : exact.u.toFixed(4);
+  $('c').textContent = a ? a.c.toFixed(3) : '–'; $('cex').textContent = h ? na : exact.c.toFixed(3);
+  $('m').textContent = a ? a.m.toFixed(3) : '–'; $('mex').textContent = h ? na : yangM(T).toFixed(3);
+  $('status').textContent = loop ? `Hysteresis loop: h = ${h.toFixed(2)} (step ${loop.i + 1} of ${loop.hs.length})` :
+    scan ? `Scanning: T = ${T.toFixed(1)} (${scan.i + 1} of ${scan.temps.length})` :
     (method === 'metropolis' && Math.abs(T - TC) < 0.1 && L >= 64 ? 'Metropolis near Tc on a big grid: averages drift for a long time. Try Wolff.' : '');
 }
 
-function drawChart() {
+function chartSetup() {
   const dpr = window.devicePixelRatio || 1, W = chart.clientWidth, H = chart.clientHeight;
   if (chart.width !== Math.round(W * dpr) || chart.height !== Math.round(H * dpr)) { chart.width = Math.round(W * dpr); chart.height = Math.round(H * dpr); }
   const g = cctx; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  return [g, W, H];
+}
+// m against h: the running loop in orange, up to three earlier loops in grey, the current state as a white ring.
+function drawField() {
+  const [g, W, H] = chartSetup(), ml = 38, mr = 10, top = 24, bot = H - 40;
+  const x = v => ml + (v + 2) / 4 * (W - ml - mr), y = v => bot - (v + 1) / 2 * (bot - top);
+  g.font = '11px system-ui, sans-serif';
+  g.strokeStyle = '#1e2b42'; g.lineWidth = 1; g.strokeRect(ml, top, W - ml - mr, bot - top);
+  g.strokeStyle = '#2a3b5a'; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x(0), top); g.lineTo(x(0), bot); g.moveTo(ml, y(0)); g.lineTo(W - mr, y(0)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#7f8fa8'; g.textAlign = 'left'; g.fillText('magnetization per spin against field h', ml + 4, top - 8);
+  g.textAlign = 'right'; g.fillText('+1', ml - 4, top + 8); g.fillText('0', ml - 4, y(0) + 4); g.fillText('−1', ml - 4, bot);
+  g.textAlign = 'center'; for (let v = -2; v <= 2; v++) g.fillText(v === 0 ? '0' : (v > 0 ? '+' : '−') + Math.abs(v), x(v), bot + 14);
+  g.fillText('h', x(1.5), bot + 14);
+  loops.forEach(r => {
+    const live = loop && r === loop.rec;
+    g.strokeStyle = live ? '#e8a35c' : r === loops[loops.length - 1] ? '#5ec8b8' : '#3d4f6e'; g.lineWidth = live || r === loops[loops.length - 1] ? 1.8 : 1.2;
+    g.beginPath(); r.hs.forEach((v, i) => i ? g.lineTo(x(v), y(r.ms[i])) : g.moveTo(x(v), y(r.ms[i]))); g.stroke();
+  });
+  g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x(h), y(lat.mag() / lat.n), 4.5, 0, 7); g.stroke();
+  g.textAlign = 'left'; let lx = ml + 4;
+  for (const [txt, col] of [['— running loop', '#e8a35c'], ['— last loop', '#5ec8b8'], ['— earlier', '#3d4f6e'], ['○ now', '#fff']]) { g.fillStyle = col; g.fillText(txt, lx, H - 8); lx += g.measureText(txt).width + 12; }
+  if (!loops.length) { g.fillStyle = '#7f8fa8'; g.textAlign = 'center'; g.fillText('Press "Hysteresis loop" (try T = 1.5)', (ml + W - mr) / 2, top + 40); }
+}
+
+function drawChart() {
+  const [g, W, H] = chartSetup();
   const panels = [
     { key: 'u', inf: 'uI', name: 'energy per spin', lo: -2, hi: -0.4 },
     { key: 'c', name: 'specific heat per spin', lo: 0, hi: Math.max(2, ...curves.map(p => p.c)) * 1.05 },
@@ -152,17 +223,18 @@ function drawChart() {
     g.textAlign = 'right'; g.fillText(P.hi.toFixed(1), ml - 4, top + 8); g.fillText(P.lo.toFixed(1), ml - 4, bot);
     g.strokeStyle = '#2a3b5a'; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x(TC), top); g.lineTo(x(TC), bot); g.stroke(); g.setLineDash([]);
     g.save(); g.beginPath(); g.rect(ml, top, W - ml - mr, bot - top); g.clip();
-    if (P.inf) { g.strokeStyle = '#7f8fa8'; g.setLineDash([5, 4]); g.beginPath(); curves.forEach((p, i) => i ? g.lineTo(x(p.t), y(p[P.inf])) : g.moveTo(x(p.t), y(p[P.inf]))); g.stroke(); g.setLineDash([]); }
-    if (!P.noExact) { g.strokeStyle = '#5ec8b8'; g.lineWidth = 1.5; g.beginPath(); curves.forEach((p, i) => i ? g.lineTo(x(p.t), y(p[P.key])) : g.moveTo(x(p.t), y(p[P.key]))); g.stroke(); }
+    if (P.inf && !h) { g.strokeStyle = '#7f8fa8'; g.setLineDash([5, 4]); g.beginPath(); curves.forEach((p, i) => i ? g.lineTo(x(p.t), y(p[P.inf])) : g.moveTo(x(p.t), y(p[P.inf]))); g.stroke(); g.setLineDash([]); }
+    if (!P.noExact && !h) { g.strokeStyle = '#5ec8b8'; g.lineWidth = 1.5; g.beginPath(); curves.forEach((p, i) => i ? g.lineTo(x(p.t), y(p[P.key])) : g.moveTo(x(p.t), y(p[P.key]))); g.stroke(); }
     g.fillStyle = '#e8a35c';
     for (const p of points) if (p.L === L && p.method === method) { g.beginPath(); g.arc(x(p.t), y(p[P.key]), 3, 0, 7); g.fill(); }
     const a = averages();
-    if (a) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x(T), y(a[P.key]), 4.5, 0, 7); g.stroke(); }
+    if (a && !h) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x(T), y(a[P.key]), 4.5, 0, 7); g.stroke(); }
     g.restore();
   });
   const yb = H - 6; g.fillStyle = '#7f8fa8'; g.textAlign = 'center';
   for (let t = 1; t <= 4; t += 0.5) g.fillText(t.toFixed(1), x(t), yb);
   g.fillText("Tc", x(TC), 13);
+  if (h) { g.fillStyle = '#e8a35c'; g.fillText('h ≠ 0: the exact curves and running averages are for h = 0 only', W / 2, H / 2); }
   g.textAlign = 'left'; let lx = ml + 4;
   for (const [txt, col] of [[`— exact ${L}×${L}`, '#5ec8b8'], ['- - infinite', '#7f8fa8'], ['● scan', '#e8a35c'], ['○ now', '#fff']]) { g.fillStyle = col; g.fillText(txt, lx, H - 18); lx += g.measureText(txt).width + 12; }
 }
@@ -179,14 +251,17 @@ $('temp').oninput = e => { scan = null; $('scan').classList.remove('on'); setT(+
 $('cold').onclick = () => { scan = null; setT(1.5); };
 $('tc').onclick = () => { scan = null; setT(TC); };
 $('hot').onclick = () => { scan = null; setT(3.5); };
-$('method').onchange = e => { method = e.target.value; scan = null; $('scan').classList.remove('on'); calibrate(); resetStats(); };
-$('size').onchange = e => { L = +e.target.value; scan = null; $('scan').classList.remove('on'); newLattice(true); setT(T); buildCurves(); };
+$('method').onchange = e => { method = e.target.value; if (method === 'wolff' && h) { stopLoop(); setH(0); } scan = null; $('scan').classList.remove('on'); calibrate(); resetStats(); };
+$('size').onchange = e => { L = +e.target.value; stopLoop(); scan = null; $('scan').classList.remove('on'); newLattice(true); setT(T); buildCurves(); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Run' : 'Pause'; $('pause').classList.toggle('on', paused); };
 $('rhot').onclick = () => newLattice(true);
 $('rcold').onclick = () => newLattice(false);
+$('field').oninput = e => { stopLoop(); setH(+e.target.value, true); };
+$('h0').onclick = () => { stopLoop(); setH(0); };
+$('loop').onclick = () => loop ? stopLoop() : startLoop();
 $('scan').onclick = () => scan ? (scan = null, $('scan').classList.remove('on')) : startScan();
 
-newLattice(true); setT(T); buildCurves(); requestAnimationFrame(frame);
+newLattice(true); setT(T); setH(h); buildCurves(); requestAnimationFrame(frame);
 </script>
 </body>
 </html>

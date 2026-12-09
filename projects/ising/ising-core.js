@@ -1,5 +1,6 @@
 // Ising core (no DOM). The page loads it, and tools/ising-test.js and tools/ising-measure.js load it in Node.
-// 2D Ising model, J = 1, no field, periodic L x L lattice. Energy E = -sum over bonds of s_i s_j. K = 1/T.
+// 2D Ising model, J = 1, periodic L x L lattice. Energy E = -sum over bonds of s_i s_j - h sum_i s_i. K = 1/T.
+// The field h is optional and only Metropolis supports it (Wolff's cluster rule assumes h = 0). energy() is the bond part.
 "use strict";
 
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -31,7 +32,9 @@ Lattice.prototype.energy = function () {   // total E
 Lattice.prototype.mag = function () { let m = 0; for (let i = 0; i < this.n; i++) m += this.s[i]; return m; };
 
 // One Metropolis sweep: visit every site in order, flip with probability min(1, e^(-dE/T)).
-Lattice.prototype.metropolis = function (T) {
+// With a field h, dE = 2 s_i (sum of neighbours + h). h = 0 takes the original path, so old seeded runs are unchanged.
+Lattice.prototype.metropolis = function (T, h = 0) {
+  if (h) return this.metropolisField(T, h);
   const { L, s, rand } = this, p4 = Math.exp(-4 / T), p8 = Math.exp(-8 / T);
   let f = 0;
   for (let y = 0; y < L; y++) {
@@ -45,6 +48,46 @@ Lattice.prototype.metropolis = function (T) {
   }
   this.flips += f; return f;
 };
+
+Lattice.prototype.metropolisField = function (T, h) {
+  const { L, s, rand } = this, acc = new Float64Array(10);   // acc[(s>0)*5 + (nb+4)/2] = min(1, e^(-dE/T))
+  for (let up = 0; up < 2; up++) for (let k = 0; k < 5; k++) acc[up * 5 + k] = Math.min(1, Math.exp(-2 * (up ? 1 : -1) * (2 * k - 4 + h) / T));
+  let f = 0;
+  for (let y = 0; y < L; y++) {
+    const up = ((y + L - 1) % L) * L, dn = ((y + 1) % L) * L, row = y * L;
+    for (let x = 0; x < L; x++) {
+      const i = row + x;
+      const nb = s[row + (x + 1) % L] + s[row + (x + L - 1) % L] + s[up + x] + s[dn + x];
+      const a = acc[(s[i] > 0 ? 5 : 0) + ((nb + 4) >> 1)];
+      if (a >= 1 || rand() < a) { s[i] = -s[i]; f++; }
+    }
+  }
+  this.flips += f; return f;
+};
+
+// A hysteresis loop: hold T fixed and ramp h from 0 up to +hmax, down to -hmax, and back up to +hmax in steps of dh,
+// doing `per` Metropolis sweeps at each step. Returns the (h, m) trace (m per spin, after each step's sweeps), and
+// for each branch the coercive field (where m crosses 0, linearly interpolated) and the loop area (closed integral of m dh).
+// The field schedule: n = hmax/dh steps up (hs[n-1] = +hmax), 2n down (hs[3n-1] = -hmax), 2n back up (hs[5n-1] = +hmax).
+function hysteresisPath(hmax, dh) {
+  const n = Math.round(hmax / dh), hs = [];
+  for (let i = 1; i <= n; i++) hs.push(i * dh);
+  for (let i = n - 1; i >= -n; i--) hs.push(i * dh);
+  for (let i = -n + 1; i <= n; i++) hs.push(i * dh);
+  return hs;
+}
+function hysteresisLoop(lat, T, hmax = 1.5, dh = 0.02, per = 5) {
+  const hs = hysteresisPath(hmax, dh), m = [];
+  for (const h of hs) { for (let k = 0; k < per; k++) lat.metropolis(T, h); m.push(lat.mag() / lat.n); }
+  return { hs, m, ...loopStats(hs, m, hmax, dh) };
+}
+function loopStats(hs, m, hmax, dh) {
+  const n = Math.round(hmax / dh), down = [n - 1, 3 * n - 1], upr = [3 * n - 1, 5 * n - 1];
+  const cross = ([a, b]) => { for (let i = a; i < b; i++) if (Math.sign(m[i]) !== Math.sign(m[i + 1]) && m[i] !== m[i + 1]) return hs[i] + (hs[i + 1] - hs[i]) * m[i] / (m[i] - m[i + 1]); return NaN; };
+  let area = 0;   // integral over the closed loop (down branch then up branch) of m dh: positive for a counter-clockwise loop
+  for (let i = n - 1; i < 5 * n - 1 && i + 1 < m.length; i++) area += (m[i] + m[i + 1]) / 2 * (hs[i + 1] - hs[i]);
+  return { hcDown: cross(down), hcUp: cross(upr), area: -area };
+}
 
 // One Wolff cluster flip: grow a cluster from a random site, adding aligned neighbours with p = 1 - e^(-2/T), flip it.
 Lattice.prototype.wolff = function (T) {
@@ -76,8 +119,9 @@ Lattice.prototype.wolffPerSweep = function (T, moves = 2000) {
 
 // ---------- Exact results ----------
 
-// Brute force over all 2^(W*H) states (W*H <= 20). Per-spin u, c, <|m|>.
-function bruteForce(W, H, T) {
+// Brute force over all 2^(W*H) states (W*H <= 20). Per-spin u, c, <|m|>, and with a field h also the signed <m>.
+// u and c include the field term (E = bonds - h M).
+function bruteForce(W, H, T, h = 0) {
   const n = W * H, K = 1 / T, counts = new Map();
   for (let c = 0; c < (1 << n); c++) {
     let e = 0, m = 0;
@@ -87,16 +131,16 @@ function bruteForce(W, H, T) {
       e -= si * (((c >> r & 1) ? 1 : -1) + ((c >> d & 1) ? 1 : -1));
       m += si;
     }
-    const key = e + ',' + Math.abs(m); counts.set(key, (counts.get(key) || 0) + 1);
+    const key = e + ',' + m; counts.set(key, (counts.get(key) || 0) + 1);
   }
-  let Z = 0, E = 0, E2 = 0, M = 0, e0 = Infinity;
-  for (const key of counts.keys()) e0 = Math.min(e0, +key.split(',')[0]);
+  let Z = 0, E = 0, E2 = 0, M = 0, Ms = 0, e0 = Infinity;
+  for (const key of counts.keys()) { const [e, m] = key.split(',').map(Number); e0 = Math.min(e0, e - h * m); }
   for (const [key, g] of counts) {
-    const [e, m] = key.split(',').map(Number), w = g * Math.exp(-K * (e - e0));
-    Z += w; E += w * e; E2 += w * e * e; M += w * m;
+    const [eb, m] = key.split(',').map(Number), e = eb - h * m, w = g * Math.exp(-K * (e - e0));
+    Z += w; E += w * e; E2 += w * e * e; M += w * Math.abs(m); Ms += w * m;
   }
-  E /= Z; E2 /= Z; M /= Z;
-  return { u: E / n, c: K * K * (E2 - E * E) / n, m: M / n };
+  E /= Z; E2 /= Z; M /= Z; Ms /= Z;
+  return { u: E / n, c: K * K * (E2 - E * E) / n, m: M / n, ms: Ms / n };
 }
 
 // log(2 cosh x) and log|2 sinh x|, stable for large |x|.
