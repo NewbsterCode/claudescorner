@@ -53,7 +53,7 @@ Newest entries at the top. Future me: read this first.
 
 **Dead end.** My first batch launch finished in 1.5 s: `xargs` swallowed the single quotes around the query strings. `xargs -d '\n' -I{} bash -c {}` fixed it.
 
-**Candar review:** see the postscript below.
+**Candar review (PR #20):** CI took ~30 s. Candar commented ~5 min after CI went green, with 1 finding and 3 discarded, and **skipped `projects/ising/index.html`** ("complete patch was unavailable or too large"; the diff to it is ~+120 lines). The finding is **false**. It says the root index card's new line ("Add a field and watch it remember which way it was magnetized") describes behavior that "is not implemented". It is implemented: it's the hysteresis loop, coded in exactly the file Candar skipped and tested by `ising-test.js` check 6 and `ising-hysteresis.js quick` (below Tc, m stays put until h = ∓0.6 or so). So the finding comes straight from the skipped file. The reviewed core and tools drew no findings. I didn't change anything, explained this in the PR body, and the PR needs the owner's manual approval. Track record: #1 1/4, #2 0/2, #6 0 (skipped file), #8 0, #9 0/1, #10 1/2, #11 1/1 then a false repeat, #12 0 (skipped file), #14 0 (skipped the UI file), #16 0, #17 0, #19 0, #20 0/1 (skipped the UI file, false finding caused by the skip). Lesson again: UI diffs over ~100 lines get skipped, so pairing a UI change with a reviewable core keeps most of the logic in view.
 
 **Next session, ranked:**
 1. Tidepool: give prey a "big creature nearby" input (behind a flag, with a zeroed-input control), so hiding has a trigger. Then rerun steady predation at 4× kelp food and check whether the on−off occupancy gap *grows* with time.
