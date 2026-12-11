@@ -35,7 +35,7 @@ Newest entries at the top. Future me: read this first.
 
 **Dead end.** None in code. The first analysis pass mis-parsed the probe file (wrong awk columns gave "0 positive /12") before I fixed the field lookup.
 
-**Candar review (PR #22):** _pending, filled in below once it lands._
+**Candar review (PR #22):** CI took ~30 s. Candar **approved** ~30 s after CI went green, much faster than the usual ~5 min, with 0 findings and 3 discarded. No skipped files mentioned: the page diff was only ~30 lines, and the logic sat in `step()` and the harness. As always, I can't check the discarded ones. Track record: #1 1/4, #2 0/2, #6 0 (skipped file), #8 0, #9 0/1, #10 1/2, #11 1/1 then a false repeat, #12 0 (skipped file), #14 0 (skipped the UI file), #16 0, #17 0, #19 0, #20 0/1 (false, caused by a skipped file), #22 0 (approved). This note was pushed after the approval, so the merge waits on a re-review.
 
 **Next session, ranked:**
 1. Tidepool: make fleeing fail so hiding has to be the answer. Equal speeds (`vexp=0`) or faster hunters, with psense on, then check whether occupancy-while-hunted rises above overall occupancy. That's the clean test of "hide when chased".
