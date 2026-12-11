@@ -27,10 +27,16 @@ function divergence(pools) {
   return bt / wi;
 }
 const q = (a, p) => a.slice().sort((x, y) => x - y)[Math.floor(p * (a.length - 1))];
-let occIn = 0, occN = 0;   // small residents inside kelp / all small residents, summed over samples every 100 ticks
+let occIn = 0, occN = 0; let hIn = 0, hN = 0; const HUNT_R = 80;   // the same small residents, counted only while a hunter is near   // small residents inside kelp / all small residents, summed over samples every 100 ticks
 for (let t = 1; t <= ${N}; t++) { step();
   if (t % 100 === 0 && typeof kelp !== 'undefined' && kelp.length)
-    for (const c of creatures) if (!invaderLineages.has(c.lineage) && !tooBigForKelp(c.g)) { occN++; if (c.inKelp) occIn++; }
+    { const hunters = creatures.filter(c => c.g.gut < 0.85 && tooBigForKelp(c.g));
+      for (const c of creatures) if (!invaderLineages.has(c.lineage) && !tooBigForKelp(c.g)) {
+        occN++; if (c.inKelp) occIn++;
+        // hunted = a big meat-eater (one that can't follow into kelp) within HUNT_R px
+        const near = hunters.some(h => { const dx = wrapD(h.x - c.x, W), dy = wrapD(h.y - c.y, H); return dx * dx + dy * dy < HUNT_R * HUNT_R; });
+        if (near) { hN++; if (c.inKelp) hIn++; }
+      } }
   if (t % ${EVERY} === 0) {
   const sz = creatures.map(c => c.g.size), gut = creatures.map(c => c.g.gut);
   const carn = creatures.filter(c => c.g.gut < 0.85).length, herb = creatures.filter(c => c.g.gut > 1.15).length;
@@ -54,8 +60,9 @@ for (let t = 1; t <= ${N}; t++) { step();
       '| residents small enough to enter', res.filter(c => !tooBigForKelp(c.g)).length,
       ...(() => { const sm = res.filter(c => !tooBigForKelp(c.g)), si = sm.filter(c => c.inKelp).length;   // occupancy: 1 = kelp used only as often as its area predicts
         return sm.length ? ['(' + si + ' inside) | occupancy now', (si / sm.length / area).toFixed(2) + 'x, window mean', occN ? (occIn / occN / area).toFixed(2) + 'x' : '-'] : []; })(),
+      '| hunted', hN ? (hIn / hN / area).toFixed(2) + 'x (n ' + hN + ')' : '-',
       '| plants in kelp', (food.length ? food.filter(f => inKelp(f.x, f.y)).length / food.length * 100 : 0).toFixed(1) + '%');
-    occIn = occN = 0;
+    occIn = occN = hIn = hN = 0;
   }
   if (typeof invaderLineages !== 'undefined' && invaderLineages.size) {
     const inv = creatures.filter(c => invaderLineages.has(c.lineage));

@@ -53,6 +53,8 @@
     <option value="1">same as open water</option><option value="2">2× richer</option><option value="4">4× richer</option></select></label>
   <label>Kelp sense <select id="sKSense" title="Adds three brain inputs: kelp to the left, kelp to the right, and inside kelp. Restarts the world, because brains get a different shape">
     <option value="0">off (blind to kelp)</option><option value="1">on (can learn to hide)</option></select></label>
+  <label>Hunter sense <select id="sPSense" title="Adds two brain inputs: a meat-eater big enough to eat you, to the left or to the right. Restarts the world, because brains get a different shape">
+    <option value="0">off</option><option value="1">on (left / right)</option></select></label>
   <label>Release into <select id="sIPool"><option value="-1">anywhere</option><option value="0">pool A (rich)</option><option value="1">pool B</option><option value="2">pool C (poor)</option></select></label>
   <label>Predator brains <select id="sIBrain" title="Trained brains are bred in a small hunting arena first; takes a few seconds the first time">
     <option value="random">random</option><option value="local">borrowed from residents</option><option value="trained">trained hunters</option></select></label>
@@ -91,6 +93,9 @@ const $ = id => document.getElementById(id);
 // It changes the brain layout (and so the random stream), so it's off by default and only set from the URL.
 // ?kelpfood=M makes kelp M times as plant-rich per area as open water (default 1: kelp gets only its area share).
 // ?ksense=2 is the control: the same 12-input layout, but the kelp inputs always read 0.
+// ?psense=1 gives every brain two more inputs: hunter to the left and hunter to the right (the closeness of the nearest
+// meat-eater, gut < 0.85, that is big enough to eat you, within 1.5x sense range, on each side). ?psense=2 is the control:
+// same layout, inputs held at 0. ?nothreat=1 holds the old non-directional 'threat' input at 0 (an ablation).
 const Q = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); } })();
 const num = (k, d) => Q.has(k) && isFinite(+Q.get(k)) ? +Q.get(k) : d;
 const cfg = {
@@ -111,6 +116,8 @@ const cfg = {
   kelpmax: num('kelpmax', 6),
   kelpfood: Math.max(0, num('kelpfood', 1)),
   ksense: [1, 2].includes(num('ksense', 0)) ? num('ksense', 0) : 0,
+  psense: [1, 2].includes(num('psense', 0)) ? num('psense', 0) : 0,
+  nothreat: num('nothreat', 0) === 1,
 };
 // how much a gut gets from plants and from meat (multipliers); K=1 keeps the exact old expressions
 const plantGain = gut => gut < cfg.plantmin ? 0 : cfg.gutk === 1 ? gut : 0.5 + Math.pow(gut - 0.5, cfg.gutk);
@@ -124,8 +131,8 @@ const wrapD = (d, L) => d > L / 2 ? d - L : d < -L / 2 ? d + L : d;
 
 // ---------- brain ----------
 // inputs: food L, food R, food ahead, prey L, prey R, threat, crowd, energy, bias
-//   [+ kelp L, kelp R, in kelp, with ?ksense=1] -> hidden(8) -> turn, thrust
-const NI = cfg.ksense ? 12 : 9, NH = 8, NO = 2;
+//   [+ kelp L, kelp R, in kelp, with ?ksense] [+ hunter L, hunter R, with ?psense] -> hidden(8) -> turn, thrust
+const KI = 9, PI_ = KI + (cfg.ksense ? 3 : 0), NI = PI_ + (cfg.psense ? 2 : 0), NH = 8, NO = 2;   // first kelp / hunter input
 const NW = NI * NH + NH * NO;
 function newGenome() {
   const w = new Float32Array(NW); for (let i = 0; i < NW; i++) w[i] = gauss() * 0.8;
@@ -381,20 +388,24 @@ function step() {
     inp[1] = Math.min(1, countFood(rx, ry, s * 0.6) / 4);
     inp[2] = Math.min(1, countFood(fx, fy, s * 0.8) / 6);
     if (c.energy <= 0) continue;   // eaten earlier this tick
-    let preyL = 0, preyR = 0, threat = 0, crowd = 0;
+    let preyL = 0, preyR = 0, threat = 0, crowd = 0, huntL = 0, huntR = 0;
     const ca = Math.cos(c.a), sa = Math.sin(c.a);
     nearCreatures(c, s * 1.5, (o, dx, dy, d) => {
       const close = 1 - d / (s * 1.5);
       crowd++;
       if (o.g.size * PREY_RATIO < g.size && dx * ca + dy * sa > 0) {   // smaller, and in front
         if (ca * dy - sa * dx < 0) preyL += close; else preyR += close;
-      } else if (o.g.size > g.size * PREY_RATIO) threat = Math.max(threat, close);
+      } else if (o.g.size > g.size * PREY_RATIO) {
+        threat = Math.max(threat, close);
+        if (o.g.gut < 0.85) { if (ca * dy - sa * dx < 0) huntL = Math.max(huntL, close); else huntR = Math.max(huntR, close); }
+      }
     });
-    inp[3] = Math.min(1, preyL); inp[4] = Math.min(1, preyR); inp[5] = threat;
+    inp[3] = Math.min(1, preyL); inp[4] = Math.min(1, preyR); inp[5] = cfg.nothreat ? 0 : threat;
     inp[6] = Math.min(1, crowd / 6);
     inp[7] = Math.min(1, c.energy / 150);
     inp[8] = 1;
-    if (cfg.ksense === 1) { inp[9] = kelp.length && inKelp(lx, ly) ? 1 : 0; inp[10] = kelp.length && inKelp(rx, ry) ? 1 : 0; inp[11] = c.inKelp ? 1 : 0; }
+    if (cfg.ksense === 1) { inp[KI] = kelp.length && inKelp(lx, ly) ? 1 : 0; inp[KI + 1] = kelp.length && inKelp(rx, ry) ? 1 : 0; inp[KI + 2] = c.inKelp ? 1 : 0; }
+    if (cfg.psense === 1) { inp[PI_] = huntL; inp[PI_ + 1] = huntR; }
     think(g.w, inp, out);
     c.a += out[0] * 0.25;
     c.v = (out[1] + 1) * 0.5 * 3.2 * Math.pow(g.size / 3, -cfg.vexp);
@@ -531,6 +542,12 @@ $('sKSense').value = String(cfg.ksense === 1 ? 1 : 0);
 $('sKSense').onchange = e => {   // a brain-shape change can't apply to living creatures, so reload with the new setting
   const q = new URLSearchParams(location.search);
   if (+e.target.value) { q.set('ksense', '1'); if (!cfg.kelp) q.set('kelp', '4'); else q.set('kelp', String(cfg.kelp)); } else q.delete('ksense');
+  location.search = q.toString();
+};
+$('sPSense').value = String(cfg.psense === 1 ? 1 : 0);
+$('sPSense').onchange = e => {
+  const q = new URLSearchParams(location.search);
+  if (+e.target.value) q.set('psense', '1'); else q.delete('psense');
   location.search = q.toString();
 };
 $('sIPool').value = String(cfg.ipool); if (!$('sIPool').value) $('sIPool').value = '-1';
