@@ -75,6 +75,16 @@ for (let t = 1; t <= ${N}; t++) { step();
         '| kills per 1k ticks alive', (fk.reduce((a, b) => a + b, 0) / fa.reduce((a, b) => a + b, 0) * 1000).toFixed(1));
     }
   }
+  if (t === ${N} && typeof PI_ !== 'undefined' && cfg.psense) {
+    // brain probe: a hunter at closeness 0.7 on the left, then the right, against a fixed neutral input. Turning away
+    // means +turn for a hunter on the left and -turn on the right, so flee = dL - dR (> 0 flees). With ?psense=2 the
+    // inputs are always 0 in the sim, so their weights only drift: that's the no-selection baseline.
+    const sm = creatures.filter(c => !tooBigForKelp(c.g) && !invaderLineages.has(c.lineage)), o2 = new Float32Array(NO);
+    const turn = (g, k) => { const x = new Float32Array(NI); x[0] = x[1] = 0.25; x[2] = 0.2; x[6] = 0.2; x[7] = 0.5; x[8] = 1; if (k >= 0) x[k] = 0.7; think(g.w, x, o2); return o2[0]; };
+    let fl = 0, pos = 0;
+    for (const c of sm) { const b = turn(c.g, -1), f = (turn(c.g, PI_) - b) - (turn(c.g, PI_ + 1) - b); fl += f; if (f > 0) pos++; }
+    console.log('       hunter probe: small residents', sm.length, '| flee index', sm.length ? (fl / sm.length).toFixed(3) : '-', '| fleeing', pos + '/' + sm.length);
+  }
   if (t === ${N} && typeof trainLog !== 'undefined' && trainLog)
     console.log('       arena: best kills/trial by generation', trainLog.best.filter((_, i) => i % 5 === 0 || i === trainLog.best.length - 1).join(' '), '| random brain', trainLog.baseline);
 }}`;
