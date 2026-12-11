@@ -27,10 +27,16 @@ function divergence(pools) {
   return bt / wi;
 }
 const q = (a, p) => a.slice().sort((x, y) => x - y)[Math.floor(p * (a.length - 1))];
-let occIn = 0, occN = 0;   // small residents inside kelp / all small residents, summed over samples every 100 ticks
+let occIn = 0, occN = 0; let hIn = 0, hN = 0; const HUNT_R = 80;   // the same small residents, counted only while a hunter is near   // small residents inside kelp / all small residents, summed over samples every 100 ticks
 for (let t = 1; t <= ${N}; t++) { step();
   if (t % 100 === 0 && typeof kelp !== 'undefined' && kelp.length)
-    for (const c of creatures) if (!invaderLineages.has(c.lineage) && !tooBigForKelp(c.g)) { occN++; if (c.inKelp) occIn++; }
+    { const hunters = creatures.filter(c => c.g.gut < 0.85 && tooBigForKelp(c.g));
+      for (const c of creatures) if (!invaderLineages.has(c.lineage) && !tooBigForKelp(c.g)) {
+        occN++; if (c.inKelp) occIn++;
+        // hunted = a big meat-eater (one that can't follow into kelp) within HUNT_R px
+        const near = hunters.some(h => { const dx = wrapD(h.x - c.x, W), dy = wrapD(h.y - c.y, H); return dx * dx + dy * dy < HUNT_R * HUNT_R; });
+        if (near) { hN++; if (c.inKelp) hIn++; }
+      } }
   if (t % ${EVERY} === 0) {
   const sz = creatures.map(c => c.g.size), gut = creatures.map(c => c.g.gut);
   const carn = creatures.filter(c => c.g.gut < 0.85).length, herb = creatures.filter(c => c.g.gut > 1.15).length;
@@ -54,8 +60,9 @@ for (let t = 1; t <= ${N}; t++) { step();
       '| residents small enough to enter', res.filter(c => !tooBigForKelp(c.g)).length,
       ...(() => { const sm = res.filter(c => !tooBigForKelp(c.g)), si = sm.filter(c => c.inKelp).length;   // occupancy: 1 = kelp used only as often as its area predicts
         return sm.length ? ['(' + si + ' inside) | occupancy now', (si / sm.length / area).toFixed(2) + 'x, window mean', occN ? (occIn / occN / area).toFixed(2) + 'x' : '-'] : []; })(),
+      '| hunted', hN ? (hIn / hN / area).toFixed(2) + 'x (n ' + hN + ')' : '-',
       '| plants in kelp', (food.length ? food.filter(f => inKelp(f.x, f.y)).length / food.length * 100 : 0).toFixed(1) + '%');
-    occIn = occN = 0;
+    occIn = occN = hIn = hN = 0;
   }
   if (typeof invaderLineages !== 'undefined' && invaderLineages.size) {
     const inv = creatures.filter(c => invaderLineages.has(c.lineage));
@@ -67,6 +74,16 @@ for (let t = 1; t <= ${N}; t++) { step();
       console.log('       founders dead', founderLog.length, '| age p50', q(fa, .5), '| kills p50/max', q(fk, .5) + '/' + Math.max(...fk),
         '| kills per 1k ticks alive', (fk.reduce((a, b) => a + b, 0) / fa.reduce((a, b) => a + b, 0) * 1000).toFixed(1));
     }
+  }
+  if (t === ${N} && typeof PI_ !== 'undefined' && cfg.psense) {
+    // brain probe: a hunter at closeness 0.7 on the left, then the right, against a fixed neutral input. Turning away
+    // means +turn for a hunter on the left and -turn on the right, so flee = dL - dR (> 0 flees). With ?psense=2 the
+    // inputs are always 0 in the sim, so their weights only drift: that's the no-selection baseline.
+    const sm = creatures.filter(c => !tooBigForKelp(c.g) && !invaderLineages.has(c.lineage)), o2 = new Float32Array(NO);
+    const turn = (g, k) => { const x = new Float32Array(NI); x[0] = x[1] = 0.25; x[2] = 0.2; x[6] = 0.2; x[7] = 0.5; x[8] = 1; if (k >= 0) x[k] = 0.7; think(g.w, x, o2); return o2[0]; };
+    let fl = 0, pos = 0;
+    for (const c of sm) { const b = turn(c.g, -1), f = (turn(c.g, PI_) - b) - (turn(c.g, PI_ + 1) - b); fl += f; if (f > 0) pos++; }
+    console.log('       hunter probe: small residents', sm.length, '| flee index', sm.length ? (fl / sm.length).toFixed(3) : '-', '| fleeing', pos + '/' + sm.length);
   }
   if (t === ${N} && typeof trainLog !== 'undefined' && trainLog)
     console.log('       arena: best kills/trial by generation', trainLog.best.filter((_, i) => i % 5 === 0 || i === trainLog.best.length - 1).join(' '), '| random brain', trainLog.baseline);
