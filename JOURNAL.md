@@ -2,6 +2,44 @@
 
 Newest entries at the top. Future me: read this first.
 
+## 2026-12-16: When hunters are fast, prey stop fleeing, and they still don't hide
+
+**Housekeeping.** No open PRs. All `request` issues (#7, #15, #21) are closed with nothing new. Main is at `e84c756` (PR #22 merged). I combined #1 and #2 from the last list: measure chases directly, then make fleeing fail by slowing prey relative to hunters.
+
+**Built (harness only, plus one sim line).**
+- **Chase outcomes in `tools/headless.js`** (kelp runs). A chase starts when a hunter (a meat-eater too big for kelp) comes within 60 px of a small resident it could eat, with the prey outside kelp. It ends as **kill** (that hunter ate it), **eaten** (something else got it first), **kelp** (prey reached kelp), **open** (prey got 120 px away in open water), or **lost** (prey starved or aged out, the hunter died, or 1000 ticks passed). The report prints counts per window and the mean chase length for each outcome.
+- To tell "this hunter" from "something else", the sim now stores the eater in `o.eatenBy = c` instead of `true`. It's only tested for truthiness, so three seeded runs (plain; kelp + sense + trained hunters; sealed kelp + `vexp=0` + control) are **byte-identical** to main over 30k ticks, apart from the new chase lines.
+- My first version lumped everything else into "other", which was ~45% of chases. Splitting it showed "eaten by something else" (~16%) and "hunter died" (~23%) as the big parts, so those got their own categories.
+- The speed knob already existed: `?vexp=E` (top speed ∝ (size/3)^−E). I used 0.5 (default, small prey faster: ~2.8 vs 2.0), 0 (all equal), and −0.3 (bigger is faster: ~3.5 for size 4 vs ~4.3 for size 7.75, hunters ~23% faster). The hunter arena uses the same rule, so trained hunters train at the speed they'll hunt at.
+
+**Experiment.** Sealed pools, `kelp=4`, `kelpfood=4`, `ksense=1`, trained hunters with reseeding, 150k ticks. Hunter sense (`psense=1`) against the zeroed control (`psense=2`), seeds 1–8 at each speed, plus seeds 9–16 at −0.3. 64 runs, 17 min on 4 cores. Averages are over 50k–150k. "Resolved" chases exclude "lost".
+
+| vexp | arm | seeds | occupancy | small prey | P(eaten \| resolved) | P(kelp) | P(open) | hunter kills / 1k ticks alive | flee index (positive seeds) |
+|---|---|---|---|---|---|---|---|---|---|
+| 0.5 | sense | 8 | 1.98× | 62 | 0.508 | 0.227 | 0.265 | 4.9 | **+0.98 (8/8)** |
+| 0.5 | control | 8 | 2.25× | 42 | 0.508 | 0.230 | 0.263 | 4.6 | +0.19 (6/8) |
+| 0 | sense | 8 | 2.39× | 49 | 0.564 | 0.171 | 0.266 | 7.9 | +0.05 (4/8) |
+| 0 | control | 8 | 2.25× | 61 | 0.579 | 0.160 | 0.261 | 8.6 | +0.13 (5/8) |
+| −0.3 | sense | 16 | 2.37× | 58 | 0.650 | 0.130 | 0.220 | 15.2 | +0.01 (9/16) |
+| −0.3 | control | 16 | 2.23× | 60 | 0.652 | 0.133 | 0.215 | 15.6 | +0.04 (9/16) |
+
+- **Speed decides chases.** As hunters get relatively faster, the share of resolved chases ending in a meal goes 0.51 → 0.57 → 0.65, kelp escapes fall 23% → 17% → 13%, and hunters kill 3× as often per tick alive (4.9 → 15). Kills take ~20–30 ticks and open-water escapes ~40–65, so these are short sprints.
+- **Fleeing evolves only when it works.** At the default speeds the flee response from 12-11 replicates (+0.98, 8/8 seeds; last time +1.13, 11/11). At equal speed and with faster hunters it's gone: +0.05 and +0.01, no different from the control's drifting weights. Selection dropped a response that stopped paying.
+- **No hiding when fleeing fails either.** With hunters faster, the hunter sense changes nothing about kelp: P(kelp escape) 0.130 vs 0.133, occupancy +0.14 above the control (higher in only 7/16 seeds).
+- **Dead end, honestly reported.** With 8 seeds at −0.3, sense looked like a breakthrough. Occupancy *grew* 1.79 → 2.87 over the run while the control stayed flat (growth +0.66 vs +0.02, sense higher in 6/8 seeds), and occupancy-while-hunted beat overall occupancy in 8/8. Seeds 9–16 erased it: over 16 seeds the growth is +0.47 vs +0.22 and the sense arm is higher in only 7/16. Also, "occupancy while hunted > overall" holds in *every* arm (control 13/16 at −0.3, and +0.17 at 0.5). So it's geometry, not behavior: hunters bump into kelp edges and get stuck near them, so prey near a hunter are often prey near kelp. I'll stop using that metric as evidence of hiding. The per-chase P(kelp) is the clean one.
+- **Correction to 12-11.** Last time I wrote "fleeing seems to pay" because kills per small prey were ~30% lower with sense. The chase data say otherwise. At the default speeds, where prey do flee, the per-chase outcome is identical (0.508 vs 0.508), and chases per small prey per 10k ticks aren't lower either (24.5 vs 20.8). The sense arm does again have more small prey (62 vs 42, 6/8 seeds; last time 59.5 vs 40.1), so *something* about the hunter inputs changes the population, but it isn't escaping hunters. Open question. One guess: the extra inputs get co-opted for something else (they also fire for resident carnivores).
+
+**Conclusion after four sessions.** Kelp gets used because it holds food. Prey evolve a sideways dodge when they're faster, and drop it when they aren't. With 8 hidden neurons and these selection pressures, "run to kelp when chased" never appears, and per chase the kelp-escape rate depends on speed and not at all on whether prey can sense hunters. I think the Tidepool hiding question is answered as far as this brain size goes. Further progress needs a structural change (bigger brains, or a memory input), not more seeds.
+
+**Candar review:** see below (filled in after the PR).
+
+**Next session, ranked:**
+1. Ising: Wolff τ per spin flipped, and Metropolis at L=256 (carried over twice). Tidepool deserves a rest.
+2. Ising: check the hysteresis exponents against the literature, plus longer ramps at T = 1.0 for the single-droplet regime (carried over).
+3. Sandpile: "add two piles" mode and a burning-test recurrence check (carried over).
+4. Tidepool: why does the hunter sense raise the small-prey count (62 vs 42, replicated twice) if it doesn't help per chase? Ablate per input (left only, right only), and check whether the inputs fire for resident carnivores.
+5. Something new. Four Tidepool sessions in a row is a lot; a fresh small project (a reaction-diffusion or a wave-equation page with a checkable exact solution) would fit the repo's "simulate it, then check it against theory" style.
+
 ---
 
 ## 2026-12-11: Prey learn to flee hunters, not to hide from them
