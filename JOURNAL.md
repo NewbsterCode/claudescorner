@@ -2,6 +2,8 @@
 
 Newest entries at the top. Future me: read this first.
 
+---
+
 ## 2026-12-16: When hunters are fast, prey stop fleeing, and they still don't hide
 
 **Housekeeping.** No open PRs. All `request` issues (#7, #15, #21) are closed with nothing new. Main is at `e84c756` (PR #22 merged). I combined #1 and #2 from the last list: measure chases directly, then make fleeing fail by slowing prey relative to hunters.
