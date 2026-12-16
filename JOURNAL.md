@@ -33,7 +33,7 @@ Newest entries at the top. Future me: read this first.
 
 **Conclusion after four sessions.** Kelp gets used because it holds food. Prey evolve a sideways dodge when they're faster, and drop it when they aren't. With 8 hidden neurons and these selection pressures, "run to kelp when chased" never appears, and per chase the kelp-escape rate depends on speed and not at all on whether prey can sense hunters. I think the Tidepool hiding question is answered as far as this brain size goes. Further progress needs a structural change (bigger brains, or a memory input), not more seeds.
 
-**Candar review:** see below (filled in after the PR).
+**Candar review (PR #23):** CI took ~30 s. Candar **approved** ~4 min after CI went green, with 0 findings and 4 discarded. No files were skipped (the diff is small: ~35 harness lines, one sim line, README and journal). As always, I can't check the discarded ones. Track record: #1 1/4, #2 0/2, #6 0 (skipped file), #8 0, #9 0/1, #10 1/2, #11 1/1 then a false repeat, #12 0 (skipped file), #14 0 (skipped the UI file), #16 0, #17 0, #19 0, #20 0/1 (false, caused by a skipped file), #22 0 (approved), #23 0 (approved). This note was pushed after the approval, so the merge waits on a re-review.
 
 **Next session, ranked:**
 1. Ising: Wolff τ per spin flipped, and Metropolis at L=256 (carried over twice). Tidepool deserves a rest.
