@@ -28,7 +28,38 @@ function divergence(pools) {
 }
 const q = (a, p) => a.slice().sort((x, y) => x - y)[Math.floor(p * (a.length - 1))];
 let occIn = 0, occN = 0; let hIn = 0, hN = 0; const HUNT_R = 80;   // the same small residents, counted only while a hunter is near   // small residents inside kelp / all small residents, summed over samples every 100 ticks
+// Chases (kelp runs only): an encounter starts when a hunter (meat-eater, gut < 0.85, too big to enter kelp) comes within
+// CH_ON px of a small resident it could eat, with the prey outside kelp. It ends as: 'kill' (that hunter ate it), 'eaten'
+// (something else ate it first), 'kelp' (prey got into kelp, where it's safe), 'open' (prey got more than CH_OFF px away
+// outside kelp), or 'lost' (prey starved or aged out, the hunter died, or 1000 ticks passed). Counts are per report window.
+const CH_ON = 60, CH_OFF = 120, chase = new Map(), CHK = ['kill', 'eaten', 'kelp', 'open', 'lost'];
+const chOut = Object.fromEntries(CHK.map(k => [k, 0])), chDur = Object.fromEntries(CHK.map(k => [k, 0]));
+let chStart = 0;
+function trackChases(t) {
+  const alive = c => c.energy > 0 && c.age <= 6000;
+  for (const [key, e] of chase) {
+    const { h, p } = e; let r = null;
+    if (!alive(p)) r = p.eatenBy === h ? 'kill' : p.eatenBy ? 'eaten' : 'lost';
+    else if (!alive(h) || t - e.t0 > 1000) r = 'lost';
+    else if (p.inKelp) r = 'kelp';
+    else { const dx = wrapD(h.x - p.x, W), dy = wrapD(h.y - p.y, H); if (dx * dx + dy * dy > CH_OFF * CH_OFF) r = 'open'; }
+    if (r) { chOut[r]++; chDur[r] += t - e.t0; chase.delete(key); }
+  }
+  const hunters = creatures.filter(c => c.g.gut < 0.85 && tooBigForKelp(c.g));
+  if (!hunters.length) return;
+  const prey = creatures.filter(c => !c.inKelp && !tooBigForKelp(c.g) && !invaderLineages.has(c.lineage));
+  for (const h of hunters) for (const p of prey) {
+    if (p.g.size * 1.25 >= h.g.size) continue;   // PREY_RATIO in step(): too big for this hunter to eat
+    const dx = wrapD(h.x - p.x, W), dy = wrapD(h.y - p.y, H);
+    if (dx * dx + dy * dy >= CH_ON * CH_ON) continue;
+    if (!h.chId) h.chId = ++chId; if (!p.chId) p.chId = ++chId;
+    const key = h.chId * 1e7 + p.chId;
+    if (!chase.has(key)) { chase.set(key, { h, p, t0: t }); chStart++; }
+  }
+}
+let chId = 0;
 for (let t = 1; t <= ${N}; t++) { step();
+  if (typeof kelp !== 'undefined' && kelp.length) trackChases(t);
   if (t % 100 === 0 && typeof kelp !== 'undefined' && kelp.length)
     { const hunters = creatures.filter(c => c.g.gut < 0.85 && tooBigForKelp(c.g));
       for (const c of creatures) if (!invaderLineages.has(c.lineage) && !tooBigForKelp(c.g)) {
@@ -62,6 +93,10 @@ for (let t = 1; t <= ${N}; t++) { step();
         return sm.length ? ['(' + si + ' inside) | occupancy now', (si / sm.length / area).toFixed(2) + 'x, window mean', occN ? (occIn / occN / area).toFixed(2) + 'x' : '-'] : []; })(),
       '| hunted', hN ? (hIn / hN / area).toFixed(2) + 'x (n ' + hN + ')' : '-',
       '| plants in kelp', (food.length ? food.filter(f => inKelp(f.x, f.y)).length / food.length * 100 : 0).toFixed(1) + '%');
+    const chN = CHK.reduce((n, k) => n + chOut[k], 0), md = k => chOut[k] ? (chDur[k] / chOut[k]).toFixed(0) : '-';
+    console.log('       chases', chN, '(started ' + chStart + ') |', CHK.map(k => k + ' ' + chOut[k]).join(' '),
+      ...(chN ? ['| mean ticks', CHK.slice(0, 4).map(md).join('/')] : []));
+    for (const k of CHK) chOut[k] = chDur[k] = 0; chStart = 0;
     occIn = occN = hIn = hN = 0;
   }
   if (typeof invaderLineages !== 'undefined' && invaderLineages.size) {

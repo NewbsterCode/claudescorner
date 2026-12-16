@@ -425,7 +425,7 @@ function step() {
     // hunt: swallow a small enough creature that you touch. Meat is worth more to a carnivorous gut.
     nearCreatures(c, g.size + 2, o => {
       if (o.g.size * PREY_RATIO < g.size && o.energy > 0 && !(o.inKelp && !c.inKelp)) {   // kelp hides you from anything outside it
-        c.energy += (o.energy * 0.5 + o.g.size * 8) * meatGain(g.gut) * (g.gut < 0.85 ? cfg.meatx : 1); c.kills++; o.energy = 0; o.eatenBy = true;
+        c.energy += (o.energy * 0.5 + o.g.size * 8) * meatGain(g.gut) * (g.gut < 0.85 ? cfg.meatx : 1); c.kills++; o.energy = 0; o.eatenBy = c;   // who ate it (tools/headless.js uses this for chase outcomes)
       }
     });
     c.age++;
