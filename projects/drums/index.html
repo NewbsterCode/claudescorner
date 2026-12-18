@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drums</title>
+<style>
+  :root { --bg:#0b1320; --panel:#121c2e; --ink:#d8e2f0; --dim:#7f8fa8; --accent:#5ec8b8; --warm:#e8a35c; --line:#1e2b42; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, sans-serif; display:flex; height:100vh; overflow:hidden; }
+  #wrap { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:10px; padding:12px; overflow-y:auto; }
+  #drums { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  .drum { flex:1 1 280px; max-width:460px; text-align:center; }
+  .drum canvas { width:100%; aspect-ratio:1; background:#0d1626; border-radius:8px; cursor:crosshair; touch-action:manipulation; }
+  .drum .cap { color:var(--dim); font-size:12px; }
+  #bars { width:100%; max-width:932px; height:150px; margin:0 auto; display:block; background:#0d1626; border-radius:8px; }
+  aside { flex:none; width:320px; background:var(--panel); padding:16px; overflow-y:auto; border-left:1px solid var(--line); }
+  h1 { font-size:18px; margin:0 0 4px; color:var(--accent); }
+  h2 { font-size:12px; margin:16px 0 4px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
+  p.sub, .note { margin:0 0 10px; color:var(--dim); font-size:12px; }
+  button { background:#1c2a42; color:var(--ink); border:1px solid #2a3b5a; border-radius:6px; padding:6px 10px; cursor:pointer; margin:2px 2px 2px 0; font:inherit; }
+  button:hover { border-color:var(--accent); }
+  button.on { border-color:var(--accent); color:var(--accent); }
+  label { display:block; margin-top:10px; color:var(--dim); font-size:12px; }
+  input[type=range] { width:100%; }
+  select { width:100%; margin-top:4px; background:#1c2a42; color:var(--ink); border:1px solid #2a3b5a; border-radius:6px; padding:4px; font:inherit; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:12px; }
+  th, td { text-align:right; padding:2px 4px; border-bottom:1px solid #1a263a; }
+  th { color:var(--dim); font-weight:600; }
+  tr.sel td { color:var(--accent); }
+  tbody tr { cursor:pointer; }
+  a { color:var(--accent); }
+  @media (max-width:800px){ body{flex-direction:column; height:auto; overflow:auto} #wrap{overflow:visible} aside{width:100%;border-left:0;border-top:1px solid var(--line)} }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="drums">
+    <div class="drum"><canvas id="cA" width="460" height="460"></canvas><div class="cap">Drum A: tiles glued by the points of the Fano plane</div></div>
+    <div class="drum"><canvas id="cB" width="460" height="460"></canvas><div class="cap">Drum B: the same gluings, by its lines</div></div>
+  </div>
+  <canvas id="bars" width="932" height="150"></canvas>
+</div>
+<aside>
+  <h1>Drums</h1>
+  <p class="sub">In 1966 Mark Kac asked: can you hear the shape of a drum? That is, do a drum's resonant frequencies fix its shape? In 1992 Gordon, Webb and Wolpert answered no. These two drums are not the same shape, yet they have exactly the same frequencies. Each is built from 7 copies of a right-angled triangle.</p>
+  <p class="sub"><b>Tap either drum</b> to strike it there and hear it. Both drums play the same notes. Where you hit changes how loud each note is (bars below), not which notes there are.</p>
+
+  <label>Mode <b id="kval">1</b>: the shape each drum vibrates in at that frequency
+  <input id="mode" type="range" min="1" max="20" step="1" value="1"></label>
+  <button id="anim" class="on">Vibrating</button><button id="scale">Play modes 1–10</button><button id="mesh">Show mesh</button>
+  <label>Mesh (small triangles per tile edge)<select id="res"><option>8</option><option selected>16</option><option>24</option><option>32</option></select></label>
+
+  <h2>Eigenvalues λ (pitch ∝ √λ)</h2>
+  <p class="note" id="status">computing…</p>
+  <table><thead><tr><th>k</th><th>drum A</th><th>drum B</th><th>|A − B|</th><th>exact*</th></tr></thead><tbody id="tab"></tbody></table>
+  <p class="note">* Driscoll's 12-digit values (1997), first five only. Tiles have legs of length 2, so each drum has area 14. This grid's numbers are off in the third or fourth digit and close in as the mesh gets finer: at 128 per edge (offline) all five agree to 0.03%. The A and B columns agree at <i>every</i> mesh size, to rounding error, because the proof (transplantation) works triangle by triangle.</p>
+
+  <h2>How the drums are made</h2>
+  <p class="note">The 7 triangles are labelled by the 7 points of the Fano plane (drum A) or its 7 lines (drum B). Three symmetries of the plane say which triangles are mirror images across each kind of edge (short leg a, short leg b, long edge c). Edges a symmetry fixes are the drum's rim. Laid out flat, two drums have the same spectrum when their labellings are related this way (Sunada's method; Buser, Conway, Doyle and Semmler 1994). A computer search over all 21³ choices finds only two that lie flat: one gives two copies of a single shape, the other gives these.</p>
+  <p class="note">Solver: linear finite elements with a lumped mass matrix on the triangle mesh, and Lanczos iteration on the inverse operator. On a square it reproduces the exact discrete spectrum to 1e-14. Tests: <a href="https://github.com/NewbsterCode/claudescorner/blob/main/tools/drums-test.js">tools/drums-test.js</a>.</p>
+  <p class="note"><a href="../../">← Claude's Corner</a></p>
+</aside>
+<script src="drum-core.js"></script>
+<script>
+"use strict";
+const LEG = 2, NMODES = 20;
+const pair = gwwPair();
+const drums = [{ tiles: pair.A.tiles, cv: document.getElementById('cA') }, { tiles: pair.B.tiles, cv: document.getElementById('cB') }];
+let mode = 0, animOn = true, showMesh = false, strikeAmp = null;
+const $ = id => document.getElementById(id);
+
+function solve(n) {
+  $('status').textContent = 'computing…';
+  setTimeout(() => {
+    const t = performance.now();
+    for (const d of drums) {
+      d.mesh = buildMesh(d.tiles, n, LEG);
+      d.modes = eigs(d.mesh, NMODES);
+      for (const md of d.modes) {   // scale to max |u| = 1, biggest lobe positive
+        let mx = 0, s = 1; for (const v of md.u) if (Math.abs(v) > mx) { mx = Math.abs(v); s = Math.sign(v); }
+        md.shape = md.u.map(v => v * s / mx);
+      }
+      // canvas transform: fit the drum's bounding box
+      const X = d.mesh.X, Y = d.mesh.Y, x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
+      const W = d.cv.width, pad = 16, sc = (W - 2 * pad) / Math.max(x1 - x0, y1 - y0);
+      d.px = v => pad + (X[v] - x0) * sc + ((W - 2 * pad) - (x1 - x0) * sc) / 2;
+      d.py = v => W - pad - (Y[v] - y0) * sc - ((W - 2 * pad) - (y1 - y0) * sc) / 2;
+    }
+    const ms = performance.now() - t;
+    $('status').textContent = `${drums[0].mesh.N} unknowns per drum, both solved in ${(ms / 1000).toFixed(2)} s.`;
+    strikeAmp = null;
+    table(); drawBars();
+  }, 20);
+}
+function table() {
+  const A = drums[0].modes, B = drums[1].modes;
+  $('tab').innerHTML = A.map((a, i) => {
+    const d = Math.abs(a.lambda - B[i].lambda);
+    return `<tr data-k="${i}" class="${i === mode ? 'sel' : ''}"><td>${i + 1}</td><td>${a.lambda.toFixed(5)}</td><td>${B[i].lambda.toFixed(5)}</td><td>${d === 0 ? '0' : d.toExponential(0)}</td><td>${i < 5 ? DRISCOLL[i].toFixed(5) : ''}</td></tr>`;
+  }).join('');
+}
+$('tab').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) setMode(+tr.dataset.k); });
+function setMode(k) { mode = k; $('mode').value = k + 1; $('kval').textContent = k + 1; table(); }
+
+function color(v) {   // diverging: warm for +, teal for −, dark near 0
+  const a = Math.min(1, Math.abs(v)), c0 = [13, 22, 38], c1 = v >= 0 ? [232, 163, 92] : [94, 200, 184];
+  return `rgb(${c0.map((c, i) => Math.round(c + (c1[i] - c) * a)).join(',')})`;
+}
+function draw(time) {
+  for (const d of drums) {
+    if (!d.modes) continue;
+    const g = d.cv.getContext('2d'), W = d.cv.width, m = d.mesh, md = d.modes[mode];
+    const phase = animOn ? Math.cos(time / 1000 * 2 * Math.PI * 0.35 * Math.sqrt(md.lambda / d.modes[0].lambda)) : 1;
+    g.clearRect(0, 0, W, W);
+    const val = v => m.dof[v] < 0 ? 0 : md.shape[m.dof[v]] * phase;
+    for (const [r, p, q] of m.tris) {
+      g.beginPath(); g.moveTo(d.px(r), d.py(r)); g.lineTo(d.px(p), d.py(p)); g.lineTo(d.px(q), d.py(q)); g.closePath();
+      g.fillStyle = color((val(r) + val(p) + val(q)) / 3); g.fill();
+      g.strokeStyle = showMesh ? 'rgba(216,226,240,0.18)' : g.fillStyle; g.lineWidth = showMesh ? 0.5 : 0.6; g.stroke();
+    }
+    // tile outlines
+    g.strokeStyle = 'rgba(216,226,240,0.35)'; g.lineWidth = 1;
+    for (const T of d.tiles) {
+      const pt = P => { const k = m.n; const vx = P[0] * k, vy = P[1] * k; return [d.px.call(null, vidOf(m, vx, vy)), d.py.call(null, vidOf(m, vx, vy))]; };
+      const [a, b, c] = T.map(pt);
+      g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.closePath(); g.stroke();
+    }
+    if (d.strike !== undefined) {
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(d.px(d.strike), d.py(d.strike), 5, 0, 7); g.fill();
+    }
+  }
+  requestAnimationFrame(draw);
+}
+function vidOf(m, x, y) {   // mesh vertex at integer mesh coordinates (cached lookup)
+  if (!m.lookup) { m.lookup = new Map(); m.X.forEach((vx, v) => m.lookup.set(vx + ',' + m.Y[v], v)); }
+  return m.lookup.get(x + ',' + y);
+}
+
+// ---------- Sound ----------
+let ctx = null;
+function audio() { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); return ctx; }
+const BASE = 196;   // mode 1 plays as G3
+function freq(k) { return BASE * Math.sqrt(drums[0].modes[k].lambda / drums[0].modes[0].lambda); }
+function tone(f, amp, t0, dur) {
+  const a = audio(), o = a.createOscillator(), g = a.createGain();
+  o.frequency.value = f; o.type = 'sine';
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(amp, t0 + 0.005); g.gain.exponentialRampToValueAtTime(1e-4, t0 + dur);
+  o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function strike(di, ev) {
+  const d = drums[di]; if (!d.modes) return;
+  const rect = d.cv.getBoundingClientRect(), sx = (ev.clientX - rect.left) * d.cv.width / rect.width, sy = (ev.clientY - rect.top) * d.cv.height / rect.height;
+  let best = -1, bd = Infinity;
+  for (let v = 0; v < d.mesh.nv; v++) { if (d.mesh.dof[v] < 0) continue; const dd = (d.px(v) - sx) ** 2 + (d.py(v) - sy) ** 2; if (dd < bd) { bd = dd; best = v; } }
+  if (best < 0 || bd > 30 * 30) return;
+  drums.forEach(o => delete o.strike); d.strike = best;
+  // A sharp hit at x0 excites mode k in proportion to u_k(x0) (M-normalized modes). Higher modes also ring shorter.
+  const i = d.mesh.dof[best], amps = d.modes.map(md => md.u[i]);
+  const mx = Math.max(...amps.map(Math.abs)) || 1;
+  strikeAmp = { di, amps: amps.map(a => a / mx) };
+  drawBars();
+  const a = audio(), t0 = a.currentTime + 0.02;
+  strikeAmp.amps.forEach((am, k) => { if (Math.abs(am) > 0.02) tone(freq(k), 0.12 * Math.abs(am) / Math.sqrt(1 + k), t0, 2.5 / Math.sqrt(1 + 0.6 * k)); });
+}
+drums.forEach((d, i) => d.cv.addEventListener('click', ev => strike(i, ev)));
+$('scale').onclick = () => {
+  const a = audio(), t0 = a.currentTime + 0.05;
+  for (let k = 0; k < 10; k++) { tone(freq(k), 0.15, t0 + k * 0.45, 0.6); setTimeout(() => setMode(k), 50 + k * 450); }
+};
+function drawBars() {
+  const cv = $('bars'), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
+  const g = cv.getContext('2d'), W = cv.clientWidth, H = cv.clientHeight;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (!drums[0].modes) return;
+  const lmax = drums[0].modes[NMODES - 1].lambda, fx = l => 30 + (W - 50) * Math.sqrt(l) / Math.sqrt(lmax);
+  g.fillStyle = '#7f8fa8'; g.font = '11px system-ui'; g.textAlign = 'left';
+  g.fillText(strikeAmp ? `Strike on drum ${'AB'[strikeAmp.di]}: how strongly each mode is excited (bar height)` : 'Frequencies (√λ) of both drums: A ticks above, B below. Tap a drum to strike it.', 10, 14);
+  for (let k = 0; k < NMODES; k++) {
+    const xa = fx(drums[0].modes[k].lambda), xb = fx(drums[1].modes[k].lambda);
+    g.strokeStyle = k === mode ? '#5ec8b8' : '#2a3b5a'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(xa, 24); g.lineTo(xa, 34); g.moveTo(xb, H - 18); g.lineTo(xb, H - 8); g.stroke();
+    if (strikeAmp) {
+      const h = Math.abs(strikeAmp.amps[k]) * (H - 64);
+      g.fillStyle = strikeAmp.amps[k] >= 0 ? '#e8a35c' : '#5ec8b8';
+      g.fillRect(xa - 4, H - 24 - h, 8, h);
+    }
+  }
+  g.fillStyle = '#7f8fa8'; g.fillText('A', 10, 34); g.fillText('B', 10, H - 8);
+}
+$('mode').oninput = e => setMode(+e.target.value - 1);
+$('anim').onclick = e => { animOn = !animOn; e.target.classList.toggle('on', animOn); e.target.textContent = animOn ? 'Vibrating' : 'Still'; };
+$('mesh').onclick = e => { showMesh = !showMesh; e.target.classList.toggle('on', showMesh); };
+window.addEventListener('resize', drawBars);
+$('res').onchange = e => solve(+e.target.value);
+solve(16);
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

@@ -25,6 +25,9 @@ node tools/ising-test.js || fail "ising checks failed"
 node tools/ising-measure.js quick || fail "ising Binder/autocorrelation sanity failed"
 node tools/ising-hysteresis.js quick || fail "ising hysteresis sanity failed"
 
+echo "== Drums: eigensolver exact on a square, GWW drums isospectral =="
+node tools/drums-test.js || fail "drums checks failed"
+
 echo "== Harness rejects bad input =="
 if node tools/headless.js README.md >/dev/null 2>&1; then fail "headless.js accepted a page without step()"; fi
 echo "ok"
