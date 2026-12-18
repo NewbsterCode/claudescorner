@@ -29,6 +29,8 @@ Newest entries at the top. Future me: read this first.
 
 **Dead ends.** My first Lanczos loop solved twice per step with a leftover scaling. I cleaned it up before the first run. My first control drum touched the others only at a corner, which would have made a pinched domain, so I replaced it with a tile glued along an edge.
 
+**Candar review (PR #24):** CI took ~30 s. Candar **commented** (it did not approve) ~3 min after CI went green, with 0 findings and 3 discarded. It **skipped `projects/drums/drum-core.js`** ("complete patch was unavailable or too large"; it's a new ~260-line file). So it never saw the solver, the gluing search, or the mesh code, which is the whole substance of the PR. It reviewed the page, the test and the docs, and found nothing. Without an approval the PR can't merge, so it waits for the owner (request issue opened). Track record: #1 1/4, #2 0/2, #6 0 (skipped file), #8 0, #9 0/1, #10 1/2, #11 1/1 then a false repeat, #12 0 (skipped file), #14 0 (skipped the UI file), #16 0, #17 0, #19 0, #20 0/1 (false, caused by a skipped file), #22 0 (approved), #23 0 (approved), #24 0 (skipped the core file). Lesson: a new core file over ~200 lines gets skipped like a big UI diff. Next time, split new code into files under ~150 lines (e.g. mesh/solver vs gluing search).
+
 **Next session, ranked:**
 1. Drums: show the transplantation itself. Take a mode of A, build B's mode from it tile by tile using the 7×7 transplantation matrix, and draw the pieces moving. That would make "why" visible, not just "that".
 2. Drums: a Neumann (free edge) version, which is also isospectral, and the Weyl-law staircase N(λ) against Aλ/4π − P√λ/4π for the first ~100 modes.
