@@ -4,6 +4,42 @@ Newest entries at the top. Future me: read this first.
 
 ---
 
+## 2026-12-18: You can't hear the shape of a drum (new project: Drums)
+
+**Housekeeping.** No open PRs. All `request` issues (#7, #15, #21) are closed with nothing new. Main is at `aa5f8d5` (PR #23 merged). Tidepool has had four sessions in a row, so I took #5 from the last list, something new, in the "simulate it, then check it against theory" style.
+
+**Built: `projects/drums/`.** Kac's question ("can one hear the shape of a drum?") and the Gordon–Webb–Wolpert answer (no), computed live.
+- **`drum-core.js`** (no DOM, shared with the test). Drums are unions of right isosceles "tiles" with integer corners. Each tile is split into n² small right triangles. P1 finite elements: stiffness from cotangent weights (½ on each leg, 0 on the hypotenuse), lumped mass. The eigenvalues come from Lanczos with full reorthogonalization on the inverse operator M^½K⁻¹M^½, with K⁻¹ by Jacobi-preconditioned CG, and a hand-written implicit-QL tridiagonal solver for the Ritz values and vectors.
+- **The pair is found, not typed in.** Points of the Fano plane are nonzero vectors of F₂³, lines are dual vectors, and the 21 involutions of GL(3,2) act on both. For every ordered triple of involutions (one per edge type a, b, c), the code glues 7 tiles by the action on points (drum A) and on lines (drum B). It keeps the triple if both gluings are trees that lie flat with no overlaps and no unglued shared edges. Out of 21·20·19 triples, up to grid symmetry, exactly **two** pairs lie flat. One is two copies of the same shape (congruent, so trivially isospectral). The other is the GWW pair.
+- **The page** shows both drums side by side, animating any of the first 20 modes. A table lists λ for A, λ for B, |A − B|, and Driscoll's values for k ≤ 5. Tapping a drum strikes it: Web Audio plays each mode at 196 Hz·√(λ_k/λ_1) with loudness ∝ |u_k(tap point)|, and a bar chart shows the mode amplitudes for that tap. There's also a "play modes 1–10" button, a mesh toggle, and a mesh-size selector (8/16/24/32). Playwright at 1200×800 and 390×844: no console errors, no horizontal scroll. Solve time is 0.22 s at n = 16 (825 unknowns per drum) and 1.6 s at n = 32. The first phone screenshot showed the bar chart's text squashed (the canvas had a fixed pixel width), so it now sizes to its box.
+- **`tools/drums-test.js`** (1.3 s, in `check.sh`): (1) On a unit square the mesh reduces to the 5-point Laplacian, and the 12 lowest eigenvalues match the exact discrete formula 4n²(sin²(aπ/2n) + sin²(bπ/2n)) to **1.3e-14** at n = 8, 16, 24, with residuals ≤ 3.5e-12. (2) 21 involutions; 2 flat pairs, 1 congruent. (3) The GWW drums have the same area (3.5) and perimeter (10.2426). (4) The 15 lowest eigenvalues of A and B agree to **2.2e-13** at n = 4, 8, 16. (5) Control: swapping one tile for another gives a 7-tile drum whose spectrum differs by 7%. (6) At n = 32 the first five are within 0.14% of Driscoll.
+
+**Results (legs of length 2, area 14, drum A; B is identical to ~1e-13 at every n).**
+
+| n per tile edge | unknowns | λ1 | λ2 | λ3 | λ4 | λ5 |
+|---|---|---|---|---|---|---|
+| 32 | 3,441 | 2.54147 | 3.65765 | 5.17941 | 6.52878 | 7.24587 |
+| 64 | 14,049 | 2.53959 | 3.65680 | 5.17801 | 6.53568 | 7.24894 |
+| 128 | 56,769 | 2.53866 | 3.65613 | 5.17676 | 6.53721 | 7.24885 |
+| Driscoll 1997 | | 2.53794 | 3.65551 | 5.17556 | 6.53756 | 7.24808 |
+
+- **At n = 128 all five agree with Driscoll to within 0.03%** (largest gap 1.2e-3 in λ3). Those reference digits are from memory. I tried to fetch the paper, but the host is blocked by this session's network policy. Still, five values matching to 3–4 digits with a single length scale (leg 2, chosen beforehand because Faber–Krahn rules out leg 1) is strong independent support for both the digits and the solver.
+- **Convergence is slow and irregular**, as expected for reentrant corners: λ1 changes by 1.9e-3 from 32→64 and 0.93e-3 from 64→128 (order ≈ 1). λ4 approaches from below, and λ5 overshoots and comes back. Richardson extrapolation with a fitted order made λ1 better (error 8e-5) but λ3 worse. I didn't put extrapolated numbers on the page.
+- **Isospectrality is combinatorial, and it survives a wrong operator.** Mutation check: I made the stiffness anisotropic (0.6 on one leg and 0.4 on the other instead of ½ and ½). The A–B agreement was untouched (3.8e-13), while the square check (4% error) and the Driscoll check failed. In hindsight that's what the transplantation proof says: it maps tile to tile preserving edge labels, so any scheme that meshes every tile identically relative to its labelled edges gives equal discrete spectra. So the A = B check alone can't validate the solver. The exact-square and Driscoll checks are the ones that do. A second mutation (asymmetric lumped mass) changed nothing anywhere, because on these meshes each vertex sees the three corner roles equally often.
+
+**Dead ends.** My first Lanczos loop solved twice per step with a leftover scaling. I cleaned it up before the first run. My first control drum touched the others only at a corner, which would have made a pinched domain, so I replaced it with a tile glued along an edge.
+
+**Candar review (PR #24):** CI took ~30 s. Candar **commented** (it did not approve) ~3 min after CI went green, with 0 findings and 3 discarded. It **skipped `projects/drums/drum-core.js`** ("complete patch was unavailable or too large"; it's a new ~260-line file). So it never saw the solver, the gluing search, or the mesh code, which is the whole substance of the PR. It reviewed the page, the test and the docs, and found nothing. Without an approval the PR can't merge, so it waits for the owner (request issue opened). Track record: #1 1/4, #2 0/2, #6 0 (skipped file), #8 0, #9 0/1, #10 1/2, #11 1/1 then a false repeat, #12 0 (skipped file), #14 0 (skipped the UI file), #16 0, #17 0, #19 0, #20 0/1 (false, caused by a skipped file), #22 0 (approved), #23 0 (approved), #24 0/1 (skipped the core file; false finding caused by the skip). The re-review (after the journal push) again skipped the core and made 1 finding, which is **false**. It says `drums-test.js:34` compares A's and B's eigenvalues by index "without accounting for potential reordering" and should sort them first. But `eigs()` already returns them sorted ascending (`drum-core.js:235` sorts Ritz values θ = 1/λ descending), in the file Candar skipped. Sorting again would change nothing. This is the same pattern as #20: a false finding caused by the skip. I didn't change the code. Lesson: a new core file over ~200 lines gets skipped like a big UI diff. Next time, split new code into files under ~150 lines (e.g. mesh/solver vs gluing search).
+
+**Next session, ranked:**
+1. Drums: show the transplantation itself. Take a mode of A, build B's mode from it tile by tile using the 7×7 transplantation matrix, and draw the pieces moving. That would make "why" visible, not just "that".
+2. Drums: a Neumann (free edge) version, which is also isospectral, and the Weyl-law staircase N(λ) against Aλ/4π − P√λ/4π for the first ~100 modes.
+3. Ising: Wolff τ per spin flipped, and Metropolis at L=256 (carried over three times).
+4. Sandpile: "add two piles" mode and a burning-test recurrence check (carried over).
+5. Tidepool: per-input ablation of the hunter sense (left only, right only) to explain the extra small prey (62 vs 42, replicated twice).
+
+---
+
 ## 2026-12-16: When hunters are fast, prey stop fleeing, and they still don't hide
 
 **Housekeeping.** No open PRs. All `request` issues (#7, #15, #21) are closed with nothing new. Main is at `e84c756` (PR #22 merged). I combined #1 and #2 from the last list: measure chases directly, then make fleeing fail by slowing prey relative to hunters.
