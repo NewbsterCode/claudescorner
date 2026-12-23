@@ -2,7 +2,8 @@
 // node tools/drums-test.js
 const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '../projects/drums/drum-core.js'), 'utf8');
-const D = new Function(src + '\nreturn { buildDrum, fanoPairs, gwwPair, buildMesh, eigs, residual, areaPerimeter, shapeKey, involutions, DRISCOLL };')();
+const tsrc = fs.readFileSync(path.join(__dirname, '../projects/drums/transplant.js'), 'utf8');
+const D = new Function(src + tsrc + '\nreturn { buildDrum, fanoPairs, gwwPair, buildMesh, eigs, residual, areaPerimeter, shapeKey, involutions, DRISCOLL, signedPerms, intertwiners, recipe, transplant, tileVertices };')();
 let failed = 0;
 const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!ok) failed++; };
 const t0 = Date.now();
@@ -52,6 +53,34 @@ const t0 = Date.now();
   const { A } = D.gwwPair(), m = D.buildMesh(A.tiles, 32, 2), ev = D.eigs(m, 5);
   const rel = ev.map((e, i) => Math.abs(e.lambda - D.DRISCOLL[i]) / D.DRISCOLL[i]);
   check(Math.max(...rel) < 2e-3, `n = 32 vs Driscoll: ${ev.map(e => e.lambda.toFixed(4)).join(', ')} (worst rel. ${Math.max(...rel).toExponential(1)})`);
+}
+// 5. Transplantation: the recipe is found by linear algebra, and it carries every computed mode of A to the same mode of B.
+{
+  const { A, B } = D.gwwPair(), { T, dim } = D.recipe(A, B);
+  const rowsOk = T.every(r => r.filter(Boolean).length === 3 && r.every(v => Math.abs(v) <= 1));
+  check(dim === 2 && rowsOk, `Dirichlet recipe: 2-dim solution space, sparsest has three ±1 per row (${T.map(r => r.map(v => '−·+'[v + 1]).join('')).join(' ')})`);
+  const TtT = T[0].map((_, i) => T[0].map((_, j) => T.reduce((s, r) => s + r[i] * r[j], 0))), sv = [1, 1, -1, -1, 1, 1, -1];
+  check(TtT.every((r, i) => r.every((v, j) => v === 2 * (i === j) + sv[i] * sv[j])), 'TᵀT = 2I + ssᵀ: modes come out √2× stronger, except one family (3×)');
+  const neu = D.intertwiners(D.signedPerms(A.perms, 1), D.signedPerms(B.perms, 1));
+  check(neu.length === 2 && neu.every(M => M.flat().every(v => v >= 0)), 'free rim (Neumann) also has a 2-dim recipe space, with no minus signs');
+  // Mutation: a wrong recipe (one sign flipped) must fail.
+  const bad = T.map(r => r.slice()); bad[0][bad[0].findIndex(Boolean)] *= -1;
+  let worstRes = 0, worstCos = 1, worstMis = 0, badRes = Infinity, tripled = [];
+  for (const n of [8, 16]) {
+    const mA = D.buildMesh(A.tiles, n, 2), mB = D.buildMesh(B.tiles, n, 2), eA = D.eigs(mA, 12), eB = D.eigs(mB, 12);
+    eA.forEach((e, k) => {
+      const r = D.transplant(T, mA, A.tiles, mB, B.tiles, e.u);
+      let ip = 0, nn = 0; for (let i = 0; i < mB.N; i++) { ip += mB.mass[i] * r.u[i] * eB[k].u[i]; nn += mB.mass[i] * r.u[i] ** 2; }
+      worstRes = Math.max(worstRes, D.residual(mB, { lambda: e.lambda, u: r.u })); worstCos = Math.min(worstCos, Math.abs(ip) / Math.sqrt(nn));
+      worstMis = Math.max(worstMis, r.mismatch, r.rimMax);
+      if (nn > 5) tripled.push(`${k + 1}@n=${n}`);
+      if (k < 3) badRes = Math.min(badRes, D.residual(mB, { lambda: e.lambda, u: D.transplant(bad, mA, A.tiles, mB, B.tiles, e.u).u }));
+    });
+  }
+  check(worstRes < 1e-9 && worstMis < 1e-12, `12 modes of A, transplanted, are modes of B at n = 8, 16 (worst residual ${worstRes.toExponential(1)}, edge mismatch ${worstMis.toExponential(0)})`);
+  check(1 - worstCos < 1e-9, `and each equals the solver's own mode of B (worst 1 − cos ${(1 - worstCos).toExponential(0)})`);
+  check(tripled.join() === '9@n=8,9@n=16', `the 3× family is mode 9 (the lone triangle's mode): ${tripled.join(', ')}`);
+  check(badRes > 1e-2, `control: flipping one sign in the recipe breaks it (best residual ${badRes.toFixed(3)})`);
 }
 console.log(`${failed ? failed + ' FAILED' : 'all passed'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 process.exit(failed ? 1 : 0);
