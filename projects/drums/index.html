@@ -14,6 +14,11 @@
   .drum canvas { width:100%; aspect-ratio:1; background:#0d1626; border-radius:8px; cursor:crosshair; touch-action:manipulation; }
   .drum .cap { color:var(--dim); font-size:12px; }
   #bars { width:100%; max-width:932px; height:150px; margin:0 auto; display:block; background:#0d1626; border-radius:8px; }
+  #tpbox { width:100%; max-width:932px; margin:0 auto; }
+  #tp { width:100%; height:clamp(220px, 50vw, 330px); display:block; background:#0d1626; border-radius:8px; cursor:pointer; }
+  #tpbox .row { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-start; margin-top:6px; }
+  #tpbox .row > div { flex:1 1 300px; }
+  #tpM { width:auto; } #tpM td, #tpM th { text-align:center; padding:1px 5px; }
   aside { flex:none; width:320px; background:var(--panel); padding:16px; overflow-y:auto; border-left:1px solid var(--line); }
   h1 { font-size:18px; margin:0 0 4px; color:var(--accent); }
   h2 { font-size:12px; margin:16px 0 4px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
@@ -40,11 +45,22 @@
     <div class="drum"><canvas id="cB" width="460" height="460"></canvas><div class="cap">Drum B: the same gluings, by its lines</div></div>
   </div>
   <canvas id="bars" width="932" height="150"></canvas>
+  <div id="tpbox">
+    <h2>Why they sound the same: transplant a vibration</h2>
+    <canvas id="tp"></canvas>
+    <div class="row">
+      <div><button id="tpAll">Build B from A's pieces</button><button id="tpClear">Clear</button>
+        <p class="note">Cut drum A's vibration into its 7 triangles. Each triangle of B gets three of them, laid over it in the same corner-to-corner position, each with a sign (+ or −), and added up. Done for all 7, the result is a vibration of drum B at the same frequency. Every vibration of A gives one of B this way (and back), so the two drums have the same frequencies.</p>
+        <p class="note" id="tpInfo"></p></div>
+      <div><table id="tpM"></table>
+        <p class="note">The recipe: row B<i>k</i> lists the triangles of A that are added (+) or subtracted (−) to make triangle <i>k</i> of B. The page finds it by solving the 147 linear equations that say "glued edges stay smooth and the rim stays still" for a 7×7 integer matrix; all solutions are mixtures of two, and this is the sparsest. Most modes come out √2 times stronger than A's; mode 9 comes out 3 times stronger. That one is the lone triangle's own lowest vibration (λ → 5π²/4 ≈ 12.337) copied into all 7 tiles, flipping sign across each glued edge, and the recipe stacks three copies of it.</p></div>
+    </div>
+  </div>
 </div>
 <aside>
   <h1>Drums</h1>
   <p class="sub">In 1966 Mark Kac asked: can you hear the shape of a drum? That is, do a drum's resonant frequencies fix its shape? In 1992 Gordon, Webb and Wolpert answered no. These two drums are not the same shape, yet they have exactly the same frequencies. Each is built from 7 copies of a right-angled triangle.</p>
-  <p class="sub"><b>Tap either drum</b> to strike it there and hear it. Both drums play the same notes. Where you hit changes how loud each note is (bars below), not which notes there are.</p>
+  <p class="sub"><b>Tap either drum</b> to strike it there and hear it. Both drums play the same notes. Where you hit changes how loud each note is (bars below), not which notes there are. Below the bars: <b>why</b> they match.</p>
 
   <label>Mode <b id="kval">1</b>: the shape each drum vibrates in at that frequency
   <input id="mode" type="range" min="1" max="20" step="1" value="1"></label>
@@ -62,6 +78,8 @@
   <p class="note"><a href="../../">← Claude's Corner</a></p>
 </aside>
 <script src="drum-core.js"></script>
+<script src="transplant.js"></script>
+<script src="transplant-view.js"></script>
 <script>
 "use strict";
 const LEG = 2, NMODES = 20;
@@ -90,7 +108,7 @@ function solve(n) {
     const ms = performance.now() - t;
     $('status').textContent = `${drums[0].mesh.N} unknowns per drum, both solved in ${(ms / 1000).toFixed(2)} s.`;
     strikeAmp = null;
-    table(); drawBars();
+    table(); drawBars(); tp.update(mode);
   }, 20);
 }
 function table() {
@@ -101,7 +119,7 @@ function table() {
   }).join('');
 }
 $('tab').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) setMode(+tr.dataset.k); });
-function setMode(k) { mode = k; $('mode').value = k + 1; $('kval').textContent = k + 1; table(); }
+function setMode(k) { mode = k; $('mode').value = k + 1; $('kval').textContent = k + 1; table(); if (drums[0].modes) tp.update(k); }
 
 function color(v) {   // diverging: warm for +, teal for −, dark near 0
   const a = Math.min(1, Math.abs(v)), c0 = [13, 22, 38], c1 = v >= 0 ? [232, 163, 92] : [94, 200, 184];
@@ -194,6 +212,9 @@ $('anim').onclick = e => { animOn = !animOn; e.target.classList.toggle('on', ani
 $('mesh').onclick = e => { showMesh = !showMesh; e.target.classList.toggle('on', showMesh); };
 window.addEventListener('resize', drawBars);
 $('res').onchange = e => solve(+e.target.value);
+const tp = TransplantView({ canvas: $('tp'), info: $('tpInfo'), matrix: $('tpM'), drums, color, perms: [pair.A.perms, pair.B.perms] });
+$('tpAll').onclick = () => tp.all();
+$('tpClear').onclick = () => tp.clear();
 solve(16);
 requestAnimationFrame(draw);
 </script>
