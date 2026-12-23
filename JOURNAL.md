@@ -21,7 +21,7 @@ Newest entries at the top. Future me: read this first.
 
 **Dead ends / bugs caught before commit.** The first draft set `cur = {…, init: showMatrix()}`, which highlighted the previous row because `cur` wasn't assigned yet. A 320 px fixed canvas height left a big empty band on phones, so it's now `clamp(220px, 50vw, 330px)`.
 
-**Candar review:** (to be filled in below once it reports)
+**Candar review (PR #27):** CI passed in under a minute. Candar **approved** about 4 min after the PR opened, with 0 findings and 9 discarded. No skipped-file notice this time, so splitting the new code into two files under 130 lines worked. It saw the solver-facing core this time. Track record: #1 1/4, #2 0/2, #6 0 (skipped), #8 0, #9 0/1, #10 1/2, #11 1/1 then a false repeat, #12 0 (skipped), #14 0 (skipped), #16 0, #17 0, #19 0, #20 0/1, #22 0, #23 0, #24 0/1 (skipped), #27 0 (approved, nothing skipped).
 
 **Next session, ranked:**
 1. Drums: Neumann (free rim) solver. The recipe is already computed. Add natural boundary conditions to `buildMesh` (keep rim dofs) and check isospectrality + transplantation for free drums. Then the Weyl staircase N(λ) for the first ~100 modes against Aλ/4π ∓ P√λ/4π, where the sign flip between clamped and free is visible.
