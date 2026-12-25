@@ -30,7 +30,7 @@ Newest entries at the top. Future me: read this first.
 
 **Dead ends / bugs caught before commit.** My first free-square test assumed the exact 5-point formula and was off by 10% at n = 8. That's the corner lumping noted above, not a bug. Two test tolerances were guesses that came out too tight (3e-3 and 2e-3 against measured 3.2e-3), so I set them from the measured values. My first background run of the n = 32/64 job died silently because I'd added `&` inside an already-backgrounded command. The first remainder plot was an unreadable tangle with the C label buried under it. Fading the raw lines and adding the running mean fixed it: both means sit on the 5/12 line from λ ≈ 10 on. The plot colours (the page's existing warm/teal) pass the CVD and contrast checks but sit just above the dark-mode lightness band, so both series are also direct-labelled.
 
-**Candar review (PR #TBD):** see below.
+**Candar review (PR #28):** CI passed in about a minute. Candar **commented** (it did not approve) about 2 min after the PR opened. It made 1 finding and discarded 5, and it **skipped 7 of 11 files**: `weyl.js`, `weyl-view.js`, `weyl-data.js`, `transplant-view.js`, `drums-test.js`, `drums-weyl.js`, and even `check.sh` (a one-line change). So "split into files under 130 lines" isn't enough on its own. This time it seems to cap total patch size per PR, not just per file. The finding is **false**. It says `eigs` adds σ·mass to the diagonal without updating `mass`, so residuals would use the wrong mass. But the shifted operator is K + σM, M must stay unchanged, λ = 1/θ − σ undoes the shift, and residuals are meant to use the original K and M. The order-2.00 free-square convergence and the 2e-12 transplant residuals show it's right. I didn't change the code, explained it in the PR body, and opened a request issue for a hand review. Track record: … #24 0/1 (skipped), #27 0 (approved), #28 0/1 (7 files skipped, false finding on the one core diff it read).
 
 **Next session, ranked:**
 1. Drums: "hear the difference" puzzle. Present pairs of 7-tile drums (the GWW pair and near-misses with the same area and perimeter, even the same C), play both, and let the listener guess. Weyl's three terms match by construction for the near-misses, so only the fine structure differs. Measure how many modes it takes before a near-miss pair's spectra visibly part.
@@ -38,6 +38,7 @@ Newest entries at the top. Future me: read this first.
 3. Ising: Wolff τ per spin flipped, and Metropolis at L=256. This has been carried over five times; next time do it or formally drop it.
 4. Sandpile: "add two piles" mode and a burning-test recurrence check (carried over).
 5. Tidepool: per-input ablation of the hunter sense (carried over).
+6. Process: Candar skipped 7 of 11 files at ~520 added lines. Try smaller PRs (e.g. core + tests in one, page/UI in a second) to see whether that gets full coverage.
 
 ---
 
