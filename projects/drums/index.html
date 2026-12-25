@@ -18,6 +18,9 @@
   #tp { width:100%; height:clamp(220px, 50vw, 330px); display:block; background:#0d1626; border-radius:8px; cursor:pointer; }
   #tpbox .row { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-start; margin-top:6px; }
   #tpbox .row > div { flex:1 1 300px; }
+  #weylbox { width:100%; max-width:932px; margin:14px auto 0; }
+  #weylbox .row { display:flex; gap:14px; flex-wrap:wrap; }
+  .wc { flex:1 1 300px; min-width:0; height:260px; background:#0d1626; border-radius:8px; touch-action:pan-y; }
   #tpM { width:auto; } #tpM td, #tpM th { text-align:center; padding:1px 5px; }
   aside { flex:none; width:320px; background:var(--panel); padding:16px; overflow-y:auto; border-left:1px solid var(--line); }
   h1 { font-size:18px; margin:0 0 4px; color:var(--accent); }
@@ -53,8 +56,14 @@
         <p class="note">Cut drum A's vibration into its 7 triangles. Each triangle of B gets three of them, laid over it in the same corner-to-corner position, each with a sign (+ or −), and added up. Done for all 7, the result is a vibration of drum B at the same frequency. Every vibration of A gives one of B this way (and back), so the two drums have the same frequencies.</p>
         <p class="note" id="tpInfo"></p></div>
       <div><table id="tpM"></table>
-        <p class="note">The recipe: row B<i>k</i> lists the triangles of A that are added (+) or subtracted (−) to make triangle <i>k</i> of B. The page finds it by solving the 147 linear equations that say "glued edges stay smooth and the rim stays still" for a 7×7 integer matrix; all solutions are mixtures of two, and this is the sparsest. Most modes come out √2 times stronger than A's; mode 9 comes out 3 times stronger. That one is the lone triangle's own lowest vibration (λ → 5π²/4 ≈ 12.337) copied into all 7 tiles, flipping sign across each glued edge, and the recipe stacks three copies of it.</p></div>
+        <p class="note" id="tpNoteD">The recipe: row B<i>k</i> lists the triangles of A that are added (+) or subtracted (−) to make triangle <i>k</i> of B. The page finds it by solving the 147 linear equations that say "glued edges stay smooth and the rim stays still" for a 7×7 integer matrix; all solutions are mixtures of two, and this is the sparsest. Most modes come out √2 times stronger than A's; mode 9 comes out 3 times stronger. That one is the lone triangle's own lowest vibration (λ → 5π²/4 ≈ 12.337) copied into all 7 tiles, flipping sign across each glued edge, and the recipe stacks three copies of it.</p>
+        <p class="note" id="tpNoteN" hidden>Free rim: the equations now say "glued edges stay smooth and the rim stays flat (no slope across it)", and the sparsest recipe is the clamped one with every minus sign turned to plus. Modes 1, 6, 10 and 16 come out 3 times stronger. They are the free triangle's own vibrations, the same in every tile, and mode 1 (the drum lifting as one) is the first of them.</p></div>
     </div>
+  </div>
+  <div id="weylbox">
+    <h2>Counting notes: what you <i>can</i> hear (Weyl's law)</h2>
+    <div class="row"><canvas id="wN" class="wc"></canvas><canvas id="wR" class="wc"></canvas></div>
+    <p class="note">You can't hear the shape, but you can hear some of it. The number of notes below λ grows like Aλ/4π, so the notes give away the area A. The next term, ∓P√λ/4π, gives away the length of the rim P: a clamped drum (warm) has fewer low notes than that and a free one (teal) has more. What's left over wobbles around a constant set by the corners alone, Σ(π² − θ²)/24πθ over the corner angles θ, which is 5/12 for both drums. The first 100 notes of each kind were computed offline (tools/drums-weyl.js) on two meshes and extrapolated. The plots stop where the free list runs out (λ ≈ 77, by which point there are 71 clamped notes). Mean of what's left over: <span id="wInfo"></span></p>
   </div>
 </div>
 <aside>
@@ -65,12 +74,14 @@
   <label>Mode <b id="kval">1</b>: the shape each drum vibrates in at that frequency
   <input id="mode" type="range" min="1" max="20" step="1" value="1"></label>
   <button id="anim" class="on">Vibrating</button><button id="scale">Play modes 1–10</button><button id="mesh">Show mesh</button>
+  <div>Rim: <button id="rimD" class="on">Clamped</button><button id="rimN">Free</button></div>
   <label>Mesh (small triangles per tile edge)<select id="res"><option>8</option><option selected>16</option><option>24</option><option>32</option></select></label>
 
   <h2>Eigenvalues λ (pitch ∝ √λ)</h2>
   <p class="note" id="status">computing…</p>
   <table><thead><tr><th>k</th><th>drum A</th><th>drum B</th><th>|A − B|</th><th>exact*</th></tr></thead><tbody id="tab"></tbody></table>
-  <p class="note">* Driscoll's 12-digit values (1997), first five only. Tiles have legs of length 2, so each drum has area 14. This grid's numbers are off in the third or fourth digit and close in as the mesh gets finer: at 128 per edge (offline) all five agree to 0.03%. The A and B columns agree at <i>every</i> mesh size, to rounding error, because the proof (transplantation) works triangle by triangle.</p>
+  <p class="note" id="exactNote">* Driscoll's 12-digit values (1997), first five only; mode 9 is the lone triangle's own mode, 5π²/4 (see below). Tiles have legs of length 2, so each drum has area 14. This grid's numbers are off in the third or fourth digit and close in as the mesh gets finer: at 128 per edge (offline) all five agree to 0.03%. The A and B columns agree at <i>every</i> mesh size, to rounding error, because the proof (transplantation) works triangle by triangle.</p>
+  <p class="note" id="exactNoteN" hidden>* With a free rim I have no published table to check against, but four of these are known exactly. Mode 1 is λ = 0: the whole drum lifting as one, with no sound. Modes 6, 10 and 16 are a single free triangle's own vibrations (π²/4, π²/2, π²) copied into all 7 tiles. The A and B columns agree at every mesh size here too.</p>
 
   <h2>How the drums are made</h2>
   <p class="note">The 7 triangles are labelled by the 7 points of the Fano plane (drum A) or its 7 lines (drum B). Three symmetries of the plane say which triangles are mirror images across each kind of edge (short leg a, short leg b, long edge c). Edges a symmetry fixes are the drum's rim. Laid out flat, two drums have the same spectrum when their labellings are related this way (Sunada's method; Buser, Conway, Doyle and Semmler 1994). A computer search over all 21³ choices finds only two that lie flat: one gives two copies of a single shape, the other gives these.</p>
@@ -80,12 +91,17 @@
 <script src="drum-core.js"></script>
 <script src="transplant.js"></script>
 <script src="transplant-view.js"></script>
+<script src="weyl.js"></script>
+<script src="weyl-data.js"></script>
+<script src="weyl-view.js"></script>
 <script>
 "use strict";
 const LEG = 2, NMODES = 20;
+// Exact continuum values: Driscoll (clamped, k ≤ 5), and the modes that are one triangle's own mode copied into all 7 tiles.
+const EXACT = { dirichlet: [...DRISCOLL, , , , 5 * Math.PI ** 2 / 4], neumann: [0, , , , , Math.PI ** 2 / 4, , , , Math.PI ** 2 / 2, , , , , , Math.PI ** 2] };
 const pair = gwwPair();
 const drums = [{ tiles: pair.A.tiles, cv: document.getElementById('cA') }, { tiles: pair.B.tiles, cv: document.getElementById('cB') }];
-let mode = 0, animOn = true, showMesh = false, strikeAmp = null;
+let bc = 'dirichlet', mode = 0, animOn = true, showMesh = false, strikeAmp = null;
 const $ = id => document.getElementById(id);
 
 function solve(n) {
@@ -93,7 +109,7 @@ function solve(n) {
   setTimeout(() => {
     const t = performance.now();
     for (const d of drums) {
-      d.mesh = buildMesh(d.tiles, n, LEG);
+      d.mesh = buildMesh(d.tiles, n, LEG, bc);
       d.modes = eigs(d.mesh, NMODES);
       for (const md of d.modes) {   // scale to max |u| = 1, biggest lobe positive
         let mx = 0, s = 1; for (const v of md.u) if (Math.abs(v) > mx) { mx = Math.abs(v); s = Math.sign(v); }
@@ -111,11 +127,12 @@ function solve(n) {
     table(); drawBars(); tp.update(mode);
   }, 20);
 }
+const fx = l => (Math.abs(l) < 5e-6 ? 0 : l).toFixed(5);   // a free drum's λ = 0 comes out as ±1e-15
 function table() {
   const A = drums[0].modes, B = drums[1].modes;
   $('tab').innerHTML = A.map((a, i) => {
     const d = Math.abs(a.lambda - B[i].lambda);
-    return `<tr data-k="${i}" class="${i === mode ? 'sel' : ''}"><td>${i + 1}</td><td>${a.lambda.toFixed(5)}</td><td>${B[i].lambda.toFixed(5)}</td><td>${d === 0 ? '0' : d.toExponential(0)}</td><td>${i < 5 ? DRISCOLL[i].toFixed(5) : ''}</td></tr>`;
+    return `<tr data-k="${i}" class="${i === mode ? 'sel' : ''}"><td>${i + 1}</td><td>${fx(a.lambda)}</td><td>${fx(B[i].lambda)}</td><td>${d === 0 ? '0' : d.toExponential(0)}</td><td>${EXACT[bc][i] !== undefined ? EXACT[bc][i].toFixed(5) : ''}</td></tr>`;
   }).join('');
 }
 $('tab').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) setMode(+tr.dataset.k); });
@@ -129,7 +146,7 @@ function draw(time) {
   for (const d of drums) {
     if (!d.modes) continue;
     const g = d.cv.getContext('2d'), W = d.cv.width, m = d.mesh, md = d.modes[mode];
-    const phase = animOn ? Math.cos(time / 1000 * 2 * Math.PI * 0.35 * Math.sqrt(md.lambda / d.modes[0].lambda)) : 1;
+    const phase = animOn ? Math.cos(time / 1000 * 2 * Math.PI * 0.35 * Math.sqrt(Math.max(0, md.lambda) / lowest())) : 1;
     g.clearRect(0, 0, W, W);
     const val = v => m.dof[v] < 0 ? 0 : md.shape[m.dof[v]] * phase;
     for (const [r, p, q] of m.tris) {
@@ -159,7 +176,9 @@ function vidOf(m, x, y) {   // mesh vertex at integer mesh coordinates (cached l
 let ctx = null;
 function audio() { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); return ctx; }
 const BASE = 196;   // mode 1 plays as G3
-function freq(k) { return BASE * Math.sqrt(drums[0].modes[k].lambda / drums[0].modes[0].lambda); }
+// Lowest nonzero λ. A free drum's mode 1 is λ = 0: the whole drum moving up and down, which makes no sound.
+function lowest() { return drums[0].modes.find(md => md.lambda > 1e-9).lambda; }
+function freq(k) { return BASE * Math.sqrt(drums[0].modes[k].lambda / lowest()); }
 function tone(f, amp, t0, dur) {
   const a = audio(), o = a.createOscillator(), g = a.createGain();
   o.frequency.value = f; o.type = 'sine';
@@ -179,12 +198,12 @@ function strike(di, ev) {
   strikeAmp = { di, amps: amps.map(a => a / mx) };
   drawBars();
   const a = audio(), t0 = a.currentTime + 0.02;
-  strikeAmp.amps.forEach((am, k) => { if (Math.abs(am) > 0.02) tone(freq(k), 0.12 * Math.abs(am) / Math.sqrt(1 + k), t0, 2.5 / Math.sqrt(1 + 0.6 * k)); });
+  strikeAmp.amps.forEach((am, k) => { if (Math.abs(am) > 0.02 && d.modes[k].lambda > 1e-9) tone(freq(k), 0.12 * Math.abs(am) / Math.sqrt(1 + k), t0, 2.5 / Math.sqrt(1 + 0.6 * k)); });
 }
 drums.forEach((d, i) => d.cv.addEventListener('click', ev => strike(i, ev)));
 $('scale').onclick = () => {
   const a = audio(), t0 = a.currentTime + 0.05;
-  for (let k = 0; k < 10; k++) { tone(freq(k), 0.15, t0 + k * 0.45, 0.6); setTimeout(() => setMode(k), 50 + k * 450); }
+  for (let k = 0; k < 10; k++) { if (drums[0].modes[k].lambda > 1e-9) tone(freq(k), 0.15, t0 + k * 0.45, 0.6); setTimeout(() => setMode(k), 50 + k * 450); }
 };
 function drawBars() {
   const cv = $('bars'), dpr = window.devicePixelRatio || 1;
@@ -212,9 +231,19 @@ $('anim').onclick = e => { animOn = !animOn; e.target.classList.toggle('on', ani
 $('mesh').onclick = e => { showMesh = !showMesh; e.target.classList.toggle('on', showMesh); };
 window.addEventListener('resize', drawBars);
 $('res').onchange = e => solve(+e.target.value);
+function setRim(b) {
+  bc = b; $('rimD').classList.toggle('on', b === 'dirichlet'); $('rimN').classList.toggle('on', b === 'neumann');
+  for (const id of ['exactNote', 'tpNoteD']) $(id).hidden = b !== 'dirichlet';
+  for (const id of ['exactNoteN', 'tpNoteN']) $(id).hidden = b === 'dirichlet';
+  tp.setRim(b === 'dirichlet' ? -1 : 1);
+  solve(+$('res').value);
+}
+$('rimD').onclick = () => setRim('dirichlet');
+$('rimN').onclick = () => setRim('neumann');
 const tp = TransplantView({ canvas: $('tp'), info: $('tpInfo'), matrix: $('tpM'), drums, color, perms: [pair.A.perms, pair.B.perms] });
 $('tpAll').onclick = () => tp.all();
 $('tpClear').onclick = () => tp.clear();
+WeylView({ count: $('wN'), rem: $('wR'), info: $('wInfo'), tiles: pair.A.tiles });
 solve(16);
 requestAnimationFrame(draw);
 </script>

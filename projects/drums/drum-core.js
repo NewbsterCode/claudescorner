@@ -117,7 +117,9 @@ function shapeKey(tiles) {
 // ---------- Mesh and finite elements ----------
 // Split each tile into n² small triangles, merge shared vertices, assemble stiffness (cotangent weights) and lumped mass.
 // Physical leg length of a tile is `leg`, so the mesh spacing is h = leg / n.
-function buildMesh(tiles, n, leg = 1) {
+// bc = 'dirichlet' (clamped rim: rim vertices are fixed at 0 and dropped) or 'neumann' (free rim: every vertex moves;
+// the natural boundary condition ∂u/∂n = 0 needs no extra terms in this weak form).
+function buildMesh(tiles, n, leg = 1, bc = 'dirichlet') {
   const id = new Map(), X = [], Y = [], tris = [];
   const vid = (x, y) => { const k = x * 100003 + y; let v = id.get(k); if (v === undefined) { v = X.length; id.set(k, v); X.push(x); Y.push(y); } return v; };
   for (let t = 0; t < tiles.length; t++) {
@@ -135,7 +137,7 @@ function buildMesh(tiles, n, leg = 1) {
   const onB = new Uint8Array(nv);
   for (const [k, c] of edgeCount) if (c === 1) { onB[Math.floor(k / nv)] = 1; onB[k % nv] = 1; }
   const dof = new Int32Array(nv).fill(-1); let N = 0;
-  for (let v = 0; v < nv; v++) if (!onB[v]) dof[v] = N++;
+  for (let v = 0; v < nv; v++) if (!onB[v] || bc === 'neumann') dof[v] = N++;
   // Stiffness for a right isosceles triangle: weight 1/2 on each leg, 0 on the hypotenuse.
   const mass = new Float64Array(N), diag = new Float64Array(N), off = new Map();
   for (const [r, p, q] of tris) {
@@ -153,7 +155,7 @@ function buildMesh(tiles, n, leg = 1) {
   for (let i = 0; i < N; i++) rowCnt[i + 1] += rowCnt[i];
   const col = new Int32Array(rowCnt[N]), val = new Float64Array(rowCnt[N]), fill = rowCnt.slice(0, N);
   for (const [k, w] of off) { const a = Math.floor(k / N), b = k % N; col[fill[a]] = b; val[fill[a]++] = w; col[fill[b]] = a; val[fill[b]++] = w; }
-  return { X, Y, tris, dof, N, nv, n, h, mass, diag, rowPtr: rowCnt, col, val };
+  return { X, Y, tris, dof, N, nv, n, h, bc, onB, mass, diag, rowPtr: rowCnt, col, val };
 }
 function applyK(m, x, y) {
   const { N, diag, rowPtr, col, val } = m;
@@ -209,8 +211,10 @@ function tridiagEig(alpha, beta) {
 }
 // Lowest `count` eigenpairs of K u = λ M u. Lanczos on the inverse operator in the symmetric form
 // A = M^-1/2 K M^-1/2, with full reorthogonalization. Eigenvectors are returned as nodal values u (M-normalized).
+// A free drum's K is singular (constants have λ = 0), so for Neumann we work with K + σM (σ = 1) and subtract σ after.
 function eigs(m, count, steps = null, seed = 1) {
-  const N = m.N, ms = Array.from(m.mass, Math.sqrt);
+  const N = m.N, ms = Array.from(m.mass, Math.sqrt), sigma = m.bc === 'neumann' ? 1 : 0;
+  if (sigma) m = { ...m, diag: m.diag.map((d, i) => d + sigma * m.mass[i]) };
   steps = Math.min(N, steps || Math.max(3 * count + 20, 40));
   const V = [], alpha = [], beta = [];
   let v = new Float64Array(N), x = seed;
@@ -238,13 +242,14 @@ function eigs(m, count, steps = null, seed = 1) {
     for (let j = 0; j < k; j++) { const c = Z[j][o]; if (c) for (let i = 0; i < N; i++) y[i] += c * V[j][i]; }
     const u = new Float64Array(N);
     for (let i = 0; i < N; i++) u[i] = y[i] / ms[i];
-    return { lambda: 1 / d[o], u };
+    return { lambda: 1 / d[o] - sigma, u };
   });
 }
-// Relative residual ||K u - λ M u|| / (λ ||M u||), to check an eigenpair.
+// Relative residual ||K u - λ M u|| / (max(λ, 1) ||M u||), to check an eigenpair. (The max keeps it meaningful for a
+// free drum's λ = 0 mode; every clamped λ here is above 1, so for those it is the plain relative residual.)
 function residual(m, pair) {
-  const { N, mass } = m, Ku = new Float64Array(N); applyK(m, pair.u, Ku);
-  let r = 0, s = 0; for (let i = 0; i < N; i++) { const t = pair.lambda * mass[i] * pair.u[i]; r += (Ku[i] - t) ** 2; s += t * t; }
+  const { N, mass } = m, Ku = new Float64Array(N), sc = Math.max(Math.abs(pair.lambda), 1); applyK(m, pair.u, Ku);
+  let r = 0, s = 0; for (let i = 0; i < N; i++) { const t = mass[i] * pair.u[i]; r += (Ku[i] - pair.lambda * t) ** 2; s += (sc * t) ** 2; }
   return Math.sqrt(r / s);
 }
 

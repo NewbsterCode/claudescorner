@@ -4,7 +4,7 @@
 function TransplantView(opts) {
   const { canvas, info, matrix, drums, color } = opts, n = () => drums[0].mesh.n;
   const pair = [drums[0].tiles, drums[1].tiles], pairPerms = opts.perms;
-  let T = null, src = null, dirty = true, lastW = 0, built = new Set(), queue = [], cur = null, mode = 0, stats = null;
+  let T = null, rimSign = -1, src = null, dirty = true, lastW = 0, built = new Set(), queue = [], cur = null, mode = 0, stats = null;
 
   // Local grid (i, j), i + j ≤ n, in the order tileVertices() uses; and the small triangles on it.
   function localGrid(n) {
@@ -22,7 +22,7 @@ function TransplantView(opts) {
   function update(k) {   // new mesh or new mode: recompute A's tile values and the transplanted B values
     mode = k;
     const [dA, dB] = drums, uA = dA.modes[k].u;
-    if (!T) T = recipe({ perms: pairPerms[0] }, { perms: pairPerms[1] }).T;
+    if (!T) T = recipe({ perms: pairPerms[0] }, { perms: pairPerms[1] }, rimSign).T;
     const r = transplant(T, dA.mesh, dA.tiles, dB.mesh, dB.tiles, uA);
     const va = tileVertices(dA.mesh, dA.tiles), vb = tileVertices(dB.mesh, dB.tiles);
     const vA = v => (dA.mesh.dof[v] < 0 ? 0 : uA[dA.mesh.dof[v]]), vB = v => (dB.mesh.dof[v] < 0 ? 0 : r.u[dB.mesh.dof[v]]);
@@ -121,6 +121,7 @@ function TransplantView(opts) {
   requestAnimationFrame(draw);
   return {
     update,
+    setRim(sign) { rimSign = sign; T = null; },   // −1 clamped, +1 free; the recipe is recomputed on the next update
     all() { for (let y = 0; y < 7; y++) if (!built.has(y) && !queue.includes(y) && !(cur && cur.y === y)) queue.push(y); },
     clear() { built = new Set(); queue = []; cur = null; dirty = true; showMatrix(); showInfo(); },
   };
