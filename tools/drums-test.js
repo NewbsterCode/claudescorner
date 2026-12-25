@@ -82,5 +82,32 @@ const t0 = Date.now();
   check(tripled.join() === '9@n=8,9@n=16', `the 3× family is mode 9 (the lone triangle's mode): ${tripled.join(', ')}`);
   check(badRes > 1e-2, `control: flipping one sign in the recipe breaks it (best residual ${badRes.toFixed(3)})`);
 }
+// 6. Free rim (Neumann). No exact discrete formula here (lumped mass at the square's corners differs from the 5-point
+// scheme), so check second-order convergence on the square, then isospectrality, transplantation and the exact family.
+{
+  const sq = D.buildDrum({ a: [0, 1], b: [0, 1], c: [1, 0] }), ex = [0, 1, 1, 2, 4, 4].map(k => k * Math.PI ** 2);
+  const err = n => D.eigs(D.buildMesh(sq.tiles, n, 1, 'neumann'), 6).map((e, i) => Math.abs(e.lambda - ex[i]));
+  const e16 = err(16), e32 = err(32), order = Math.log2(e16[1] / e32[1]);
+  check(e32[0] < 1e-9 && Math.max(...e32.slice(1).map((e, i) => e / ex[i + 1])) < 4e-3 && order > 1.8 && order < 2.2,
+    `free square: λ1 = 0, next five within 0.4% of π²(a² + b²) at n = 32, error order ${order.toFixed(2)}`);
+  const { A, B } = D.gwwPair(), { T } = D.recipe(A, B, 1), Td = D.recipe(A, B, -1).T;
+  check(T.every((r, i) => r.every((v, j) => v === Math.abs(Td[i][j]))), 'free-rim recipe = clamped recipe with every sign +');
+  const exact = { 0: 0, 5: Math.PI ** 2 / 4, 9: Math.PI ** 2 / 2, 15: Math.PI ** 2 };
+  let worstIso = 0, worstRes = 0, worstCos = 1, fam = [];
+  for (const n of [8, 16]) {
+    const mA = D.buildMesh(A.tiles, n, 2, 'neumann'), mB = D.buildMesh(B.tiles, n, 2, 'neumann'), eA = D.eigs(mA, 16), eB = D.eigs(mB, 16);
+    eA.forEach((e, k) => {
+      worstIso = Math.max(worstIso, Math.abs(e.lambda - eB[k].lambda) / Math.max(1, e.lambda));
+      const r = D.transplant(T, mA, A.tiles, mB, B.tiles, e.u);
+      let ip = 0, nn = 0; for (let i = 0; i < mB.N; i++) { ip += mB.mass[i] * r.u[i] * eB[k].u[i]; nn += mB.mass[i] * r.u[i] ** 2; }
+      worstRes = Math.max(worstRes, D.residual(mB, { lambda: e.lambda, u: r.u })); worstCos = Math.min(worstCos, Math.abs(ip) / Math.sqrt(nn));
+      if (n === 16 && nn > 5) fam.push(k);
+    });
+  }
+  check(worstIso < 1e-10, `free GWW drums: 16 lowest eigenvalues equal at n = 8, 16 (worst ${worstIso.toExponential(1)})`);
+  check(worstRes < 1e-9 && 1 - worstCos < 1e-9, `free: transplanted modes are B's modes (residual ${worstRes.toExponential(1)}, 1 − cos ${(1 - worstCos).toExponential(0)})`);
+  const g32 = D.eigs(D.buildMesh(A.tiles, 32, 2, 'neumann'), 16), famErr = Object.keys(exact).map(k => Math.abs(g32[k].lambda - exact[k]) / Math.max(1, exact[k]));
+  check(fam.join() === '0,5,9,15' && Math.max(...famErr) < 5e-3, `free: the 3× family is modes ${fam.map(k => k + 1).join(', ')}, = 0, π²/4, π²/2, π² to ${Math.max(...famErr).toExponential(1)} at n = 32`);
+}
 console.log(`${failed ? failed + ' FAILED' : 'all passed'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 process.exit(failed ? 1 : 0);

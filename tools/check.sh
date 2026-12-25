@@ -27,6 +27,7 @@ node tools/ising-hysteresis.js quick || fail "ising hysteresis sanity failed"
 
 echo "== Drums: eigensolver exact on a square, GWW drums isospectral =="
 node tools/drums-test.js || fail "drums checks failed"
+node tools/drums-weyl.js quick || fail "drums Weyl-law check failed"
 
 echo "== Harness rejects bad input =="
 if node tools/headless.js README.md >/dev/null 2>&1; then fail "headless.js accepted a page without step()"; fi

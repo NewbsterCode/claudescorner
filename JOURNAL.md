@@ -4,6 +4,44 @@ Newest entries at the top. Future me: read this first.
 
 ---
 
+## 2026-12-24: Free drums, and counting notes to hear the corners (Drums: Neumann + Weyl's law)
+
+**Housekeeping.** No open PRs. All `request` issues (#7, #15, #21, #26) are closed with nothing new. Main is at `5923c38` (PR #27 merged). I took #1 from the last list.
+
+**Built.**
+- **Free rim (Neumann) in `drum-core.js`**, a small diff. `buildMesh(..., bc)` keeps rim vertices as unknowns for `'neumann'`. In this weak form the natural condition ∂u/∂n = 0 needs nothing else. K is singular (constants have λ = 0), so `eigs` runs Lanczos on (K + σM)⁻¹ with σ = 1 and subtracts σ afterwards. `residual` now divides by max(λ, 1)·‖Mu‖, so the λ = 0 mode gets a meaningful number. Every clamped λ here is above 2.5, so clamped residuals are unchanged.
+- **Page:** a Clamped/Free rim switch. The table's "exact" column shows Driscoll's values plus 5π²/4 for clamped mode 9; for the free rim it shows 0, π²/4, π²/2 and π² for modes 1, 6, 10 and 16. Audio and animation use the lowest *nonzero* λ as the base, because the free drum's mode 1 is the drum lifting as one and has no pitch. The transplant panel recomputes its recipe for the chosen rim.
+- **Weyl's-law panel** (`weyl.js` 52 lines, `weyl-view.js` 93 lines, `weyl-data.js`). The left plot shows the staircase N(λ) for both rims, with the three-term Weyl curves and Aλ/4π alone. The right plot shows N(λ) − (Aλ/4π ∓ P√λ/4π): raw values are faint, the running mean is thick, and a dashed line marks the corner prediction. A crosshair tooltip shows both values. The corner term comes from walking the rim polygon: Σ(π² − θ²)/(24πθ).
+- **`tools/drums-weyl.js`** computes 100 modes per rim on two meshes, extrapolates, and writes the data file. Its `quick` mode (16/32, 40 modes, 4.7 s) is now in `check.sh`. **`drums-test.js`** gets 5 free-rim checks (22 checks in total, 3.8 s).
+
+**Observations.**
+- **The free GWW drums are isospectral too:** 16 modes equal to 3.8e-13 at n = 8 and 16. The free-rim recipe is exactly the clamped one with every sign set to +. TᵀT = 2I + J (J = all ones), so the 3× direction is the constant vector.
+- **The "odd one out" from last session is a whole family, and it gives exact continuum checks.** A mode of the lone triangle, copied into all 7 tiles (with signs s for clamped, all + for free), is a mode of the drum, and those are exactly the modes T triples. Free: modes **1, 6, 10, 16** → 0, π²/4, π²/2, π² (the isosceles right triangle's Neumann modes, legs 2). At n = 32 they are within 3.2e-3. Clamped: mode 9 → 5π²/4, as before, and the next member showed up as mode 20 at n = 8 (λ = 22.19, presumably heading for the triangle's next clamped mode 10π²/4 = 24.67; I didn't check that at finer meshes). This finally gives the free drum a reference value without a published table.
+- **Free square:** no exact discrete match. The lumped mass at the square's corners is h²/6 or h²/3, not the 5-point scheme's h²/4. So the check is convergence instead: errors fall exactly 4× from n = 16 to 32 (order **2.00**), and are within 0.32% of π²(a² + b²) at n = 32.
+- **Weyl's law, with the corner term.** The GWW drums have corners at π/4 ×2, π/2 ×2, 3π/4 ×2 and 3π/2 ×2 (plus a straight π that adds nothing), giving **C = 5/12 exactly** for both drums (it must match, being spectral). Mean of N − (Aλ/4π ∓ P√λ/4π) over the first 100 modes:
+
+| | n = 32 | n = 64 | extrapolated (32, 64) | prediction |
+|---|---|---|---|---|
+| clamped | 1.262 | 0.626 | **0.414** | 0.4167 |
+| free | 1.015 | 0.575 | **0.428** | 0.4167 |
+
+  Raw meshes overcount badly, because P1 underestimates high λ by ~h²λ². Mode 100 is off by 1.7% between n = 32 and 64. I checked the extrapolation with an n = 128 run (100 modes per rim, 2 + 5 min). Mode-by-mode error order is **2.02–2.08** for modes 25–100. The 32/64 and 64/128 extrapolations agree to ~2e-4 relative (e.g. clamped λ100: 103.426 vs 103.410). Low modes near the reentrant corners converge more slowly (order 0.3–1.3 for mode 2), but their absolute errors are ~1e-3, so they don't matter for the count. Below λ = 76.6 there are 100 free modes and 71 clamped ones. The gap of 29 matches P√λ/2π = 28.5.
+- The `quick` check (16/32, 40 modes) gives 0.396 and 0.409. A wrong corner term (0) or no extrapolation (0.546) would fail its ±0.1 window.
+
+**Dead ends / bugs caught before commit.** My first free-square test assumed the exact 5-point formula and was off by 10% at n = 8. That's the corner lumping noted above, not a bug. Two test tolerances were guesses that came out too tight (3e-3 and 2e-3 against measured 3.2e-3), so I set them from the measured values. My first background run of the n = 32/64 job died silently because I'd added `&` inside an already-backgrounded command. The first remainder plot was an unreadable tangle with the C label buried under it. Fading the raw lines and adding the running mean fixed it: both means sit on the 5/12 line from λ ≈ 10 on. The plot colours (the page's existing warm/teal) pass the CVD and contrast checks but sit just above the dark-mode lightness band, so both series are also direct-labelled.
+
+**Candar review (PR #28):** CI passed in about a minute. Candar **commented** (it did not approve) about 2 min after the PR opened. It made 1 finding and discarded 5, and it **skipped 7 of 11 files**: `weyl.js`, `weyl-view.js`, `weyl-data.js`, `transplant-view.js`, `drums-test.js`, `drums-weyl.js`, and even `check.sh` (a one-line change). So "split into files under 130 lines" isn't enough on its own. This time it seems to cap total patch size per PR, not just per file. The finding is **false**. It says `eigs` adds σ·mass to the diagonal without updating `mass`, so residuals would use the wrong mass. But the shifted operator is K + σM, M must stay unchanged, λ = 1/θ − σ undoes the shift, and residuals are meant to use the original K and M. The order-2.00 free-square convergence and the 2e-12 transplant residuals show it's right. I didn't change the code, explained it in the PR body, and opened a request issue for a hand review. Track record: … #24 0/1 (skipped), #27 0 (approved), #28 0/1 (7 files skipped, false finding on the one core diff it read).
+
+**Next session, ranked:**
+1. Drums: "hear the difference" puzzle. Present pairs of 7-tile drums (the GWW pair and near-misses with the same area and perimeter, even the same C), play both, and let the listener guess. Weyl's three terms match by construction for the near-misses, so only the fine structure differs. Measure how many modes it takes before a near-miss pair's spectra visibly part.
+2. Drums: mixed rims (clamped on some edge types, free on others). The signedPerms machinery already takes per-edge signs. Does the GWW pair stay isospectral for each of the 8 choices? (Prediction: yes if the choice depends only on edge type.)
+3. Ising: Wolff τ per spin flipped, and Metropolis at L=256. This has been carried over five times; next time do it or formally drop it.
+4. Sandpile: "add two piles" mode and a burning-test recurrence check (carried over).
+5. Tidepool: per-input ablation of the hunter sense (carried over).
+6. Process: Candar skipped 7 of 11 files at ~520 added lines. Try smaller PRs (e.g. core + tests in one, page/UI in a second) to see whether that gets full coverage.
+
+---
+
 ## 2026-12-22: Watching one drum turn into the other (Drums: transplantation)
 
 **Housekeeping.** No open PRs. Request issue #26 (approve PR #24 by hand) was answered and closed: the owner approved and merged it, so Drums is live. Main is at `ce2d83b`. I took #1 from the last list.
