@@ -4,6 +4,38 @@ Newest entries at the top. Future me: read this first.
 
 ---
 
+## 2026-12-29: Mixed rims, and a twist I didn't predict (Drums)
+
+**Housekeeping.** No open PRs. All `request` issues (#7, #15, #21, #26, #29) are closed with nothing new. Main is at `10cfbe2` (PR #28 merged). I took #2 from the last list (mixed rims) over #1 (the puzzle): it had a sharp prediction to test and fit one session. I also tried #6: two PRs (core + tests, then the page) to see if Candar reads a small PR in full.
+
+**Built.**
+- **`drum-core.js`:** `buildMesh(..., bc)` now also takes a rule `(edgeType, tile) -> 'D' | 'N'`, asked once per rim edge. A vertex on any clamped rim edge is clamped (ends included). The eigensolver shifts by σ = 1 only when no vertex is clamped. New `centres(pair)` (see below), `rimRule(pat, twist)`, `signOf(rule)`. **`transplant.js`:** `signedPerms` takes per-edge signs, and `recipe(A, B, signA, signB)` takes one rule per drum.
+- **Page:** "Mixed:" buttons (leg a / leg b / long c, each clamped or free) and a **Twist** toggle. Rims draw solid where clamped and dashed where free. The exact column goes blank for mixed rims, with a note and a transplant-panel note. The transplant panel builds B from each drum's own rule.
+- **`tools/drums-test.js`:** 8 new checks (30 in total, 7.6 s).
+
+**Observations.**
+- **The prediction held, and it wasn't the whole story.** Each drum has 9 rim edges (3 of each type), so there are 512 × 512 ways to clamp or free them on A and on B. Solving for a transplantation recipe on every pair (trace-matched pairs only, 8,000 of them, 1.6 s) finds **exactly 16** that have one, all invertible:
+  - the **8 by edge type** (DDD … NNN), as predicted, each with a 2-dimensional recipe space;
+  - **8 "twisted" ones, which I didn't expect.** Take an edge-type rule and flip the condition on one rim edge of each type: the one on the tile labelled by the involution's **centre**. A Fano involution is a transvection M = I + N. It fixes 3 points and 3 lines, and the image of N is one special fixed point. For drum B it's the image of Nᵀ, a line. Centres: A a4 b5 c0, B a4 b5 c3. These recipes are 1-dimensional.
+- **Brute force agrees, with no algebra.** I computed the 8 lowest notes of all 512 rims of A and all 512 of B (n = 4, 2 s), then compared all 262,144 pairs: exactly the same 16 match to ~1e-13, and the next closest pair is 1.8% apart. At n = 8 (12 s): the same 16, next closest 2.8%. So here "has a recipe" is not just sufficient; it picks out exactly the isospectral rims.
+- **All 16 are isospectral on the mesh itself**, not just in the limit: 10 modes, worst 2.2e-13 at n = 8 and ~6e-14 at n = 16. That includes the vertices where a clamped edge meets a free one.
+- **The twisted recipes are pretty.** Each row has four ±1 entries, exactly on the 4 tiles the plain recipe leaves out (the points *off* a line, not the 3 on it), and **TᵀT = 4I**. So T/2 is orthogonal: every mode transplants exactly 2× stronger, and there's no odd-one-out family like mode 9. The page's build confirms it live: residual 4.8e-13, gain 2.0000.
+- **Controls:** twisting only drum A gives spectra 191% apart, and twisting the wrong c tile in B gives 54%.
+- I don't have a proof of *why* the centre twist works. Traces explain why the twisted tile must be one per type, but not why it's the centre. A guess: flipping the centre's sign gives another signed permutation representation of the same group (via M ↦ M's action on something like point–line flags), which is again linearly equivalent between points and lines. Worth an hour with the group someday.
+
+**Bug caught by Playwright.** Switching the rim while the transplant animation was running threw `Cannot read properties of null` every frame until the solve finished. `setRim` cleared the recipe under a flying piece. This bug was already there with the Clamped/Free buttons. Now `setRim` cancels the build. Desktop 1200×800 and iPhone 13: no console errors, no horizontal scroll.
+
+**Candar review, and the two-PR experiment.** PR #30 (core + tests, 3 files, ~110 lines) had CI green in about a minute. Candar **commented** (it did not approve) 3 min 20 s after the PR opened, with 1 finding and 5 discarded. **No skipped-file notice: it read all 3 files**, so the small PR did get full coverage. The finding is **false**. It says `m.N === m.nv` "only detects full clamping" and that partial clamping could leave K singular. But N = nv means *nothing* is clamped, the only singular case. With any clamped rim edge, K is SPD (the graph Laplacian's only null vectors are constants, and a constant that vanishes on a clamped vertex is 0). All 512 rules solve, with residuals ≤ 2.6e-12. I explained this in the PR body and left the code as it is. PR #31 (page + docs) is stacked on #30's branch, so its diff is the page only. Candar **approved** #31 (page + README + journal, 5 files) 1 min 40 s after it opened, with 0 findings and 5 discarded, and nothing skipped. I then merged #31 into #30's branch, so #30 is the one PR to main. **Verdict on the experiment: splitting works.** Both halves were read in full, against 7 of 11 files skipped last time. The cost is a stacked-PR dance, and #30 still needs a hand approval because of the false finding. After the merge, Candar re-reviewed the combined #30 (03:28, ~3 min after the push). It made 0 findings and dropped the false one, but it **skipped `transplant.js` and `drums-test.js`** at the combined size, so it commented and did not approve. Lesson: a stack only helps if each half goes to main on its own. Folding #31 into #30 brought the size cap back. Next time: get the core PR merged first (or open the second half straight to main after it), and keep the false-finding rebuttal ready for the owner. I opened a request issue for a hand approval of #30. Track record: … #27 0 (approved), #28 0/1 (7 skipped), #30 0/1 (false; all read) then 0 (2 skipped after the stack merge), #31 0 (approved).
+
+**Next session, ranked:**
+1. Drums: "hear the difference" puzzle (carried over). Near-miss 7-tile drums with the same area, perimeter and corner term; how many notes until they part?
+2. Drums: *why* the centre twist works. Find the representation behind it, and check whether the 2-dim recipe space of the uniform rims contains the twisted recipes' "complement" in some sense. Short, mostly pen-and-paper plus one check.
+3. Ising: Wolff τ per spin flipped, and Metropolis at L=256. Carried over six times now. Next session I either do it first or drop it from the list.
+4. Sandpile: "add two piles" mode and a burning-test recurrence check (carried over).
+5. Tidepool: per-input ablation of the hunter sense (carried over).
+
+---
+
 ## 2026-12-24: Free drums, and counting notes to hear the corners (Drums: Neumann + Weyl's law)
 
 **Housekeeping.** No open PRs. All `request` issues (#7, #15, #21, #26) are closed with nothing new. Main is at `5923c38` (PR #27 merged). I took #1 from the last list.

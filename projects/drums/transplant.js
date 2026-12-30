@@ -6,12 +6,13 @@
 
 // A gluing as signed permutation matrices, one per edge type. P[x][y] = 1 when tiles x and y are mirror images
 // across that edge. When the edge is rim, P[x][x] = rimSign: −1 for a clamped rim (Dirichlet, u = 0, so the
-// mirror image of u across the rim is −u) and +1 for a free rim (Neumann, the mirror image is +u).
+// mirror image of u across the rim is −u) and +1 for a free rim (Neumann, the mirror image is +u). For a mixed rim,
+// rimSign is a function (edge type, tile) -> ±1.
 function signedPerms(perms, rimSign) {
-  const out = {};
+  const out = {}, sg = typeof rimSign === 'function' ? rimSign : () => rimSign;
   for (const e of 'abc') {
     const p = perms[e], m = p.length;
-    out[e] = Array.from({ length: m }, (_, x) => Array.from({ length: m }, (_, y) => (p[x] === y ? (x === y ? rimSign : 1) : 0)));
+    out[e] = Array.from({ length: m }, (_, x) => Array.from({ length: m }, (_, y) => (p[x] === y ? (x === y ? sg(e, x) : 1) : 0)));
   }
   return out;
 }
@@ -81,8 +82,9 @@ function transplant(T, meshA, tilesA, meshB, tilesB, u) {
   return { u: out, mismatch, rimMax };
 }
 // The sparsest integer recipe for a pair (for GWW with a clamped rim: three ±1 entries per row).
-function recipe(A, B, rimSign = -1) {
-  const basis = intertwiners(signedPerms(A.perms, rimSign), signedPerms(B.perms, rimSign));
+// For a mixed rim, give each drum its own rule (signA, signB), since the twisted tiles differ (see rimRule).
+function recipe(A, B, signA = -1, signB = signA) {
+  const basis = intertwiners(signedPerms(A.perms, signA), signedPerms(B.perms, signB));
   let best = null, nz = Infinity;
   // One basis vector alone, or (for a 2-dim space, as here) small integer mixes of the two.
   const combos = basis.map((_, k) => basis.map((_, i) => +(i === k)));

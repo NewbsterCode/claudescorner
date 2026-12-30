@@ -101,6 +101,27 @@ function fanoPairs() {
   }
   return found;
 }
+// Mixed rims. Each mirror symmetry M of the Fano plane fixes 3 points and 3 lines, and one of each is special: its
+// centre, the image of M + I (a point), and the matching line for M^T. Those are the tiles where the "twisted" mixed
+// rims flip the condition. centres(pair) gives that tile for each edge type, in drum A (points) and drum B (lines).
+function centres(pair) {
+  const inv = involutions(), out = { A: {}, B: {} };
+  [...'abc'].forEach((e, k) => {
+    const M = inv[pair.ijk[k]], Mt = transpose(M);
+    for (let v = 1; v < 8; v++) {
+      if (matVec(M, v) !== v) out.A[e] = (matVec(M, v) ^ v) - 1;
+      if (matVec(Mt, v) !== v) out.B[e] = (matVec(Mt, v) ^ v) - 1;
+    }
+  });
+  return out;
+}
+// A rim rule for buildMesh: pat = { a, b, c } with 'D' (clamped) or 'N' (free) per edge type; with `twist`
+// (one drum's centres, from centres()), the rim edge of each type on its centre tile gets the other condition.
+function rimRule(pat, twist = null) {
+  return (e, x) => (twist && twist[e] === x ? (pat[e] === 'D' ? 'N' : 'D') : pat[e]);
+}
+const signOf = rule => (e, x) => (rule(e, x) === 'D' ? -1 : 1);   // the same rule as rim signs, for transplant.js
+
 // Shape up to the 8 symmetries of the square grid and translation.
 function shapeKey(tiles) {
   const maps = [([x, y]) => [x, y], ([x, y]) => [-y, x], ([x, y]) => [-x, -y], ([x, y]) => [y, -x],
@@ -118,7 +139,8 @@ function shapeKey(tiles) {
 // Split each tile into n² small triangles, merge shared vertices, assemble stiffness (cotangent weights) and lumped mass.
 // Physical leg length of a tile is `leg`, so the mesh spacing is h = leg / n.
 // bc = 'dirichlet' (clamped rim: rim vertices are fixed at 0 and dropped) or 'neumann' (free rim: every vertex moves;
-// the natural boundary condition ∂u/∂n = 0 needs no extra terms in this weak form).
+// the natural boundary condition ∂u/∂n = 0 needs no extra terms in this weak form). For a mixed rim, bc is a function
+// (edge type, tile) -> 'D' or 'N', asked for each rim edge; a vertex on any clamped rim edge is clamped (ends included).
 function buildMesh(tiles, n, leg = 1, bc = 'dirichlet') {
   const id = new Map(), X = [], Y = [], tris = [];
   const vid = (x, y) => { const k = x * 100003 + y; let v = id.get(k); if (v === undefined) { v = X.length; id.set(k, v); X.push(x); Y.push(y); } return v; };
@@ -136,8 +158,16 @@ function buildMesh(tiles, n, leg = 1, bc = 'dirichlet') {
   for (const [r, p, q] of tris) for (const k of [ek(r, p), ek(r, q), ek(p, q)]) edgeCount.set(k, (edgeCount.get(k) || 0) + 1);
   const onB = new Uint8Array(nv);
   for (const [k, c] of edgeCount) if (c === 1) { onB[Math.floor(k / nv)] = 1; onB[k % nv] = 1; }
+  const fixed = new Uint8Array(nv);
+  if (typeof bc === 'function') {   // walk each tile edge; it is rim when its first mesh segment belongs to one small triangle
+    for (let t = 0; t < tiles.length; t++) for (const e of 'abc') {
+      const [i, j] = EDGE[e], P = tiles[t][i], Q = tiles[t][j], line = [];
+      for (let k = 0; k <= n; k++) line.push(id.get((n * P[0] + k * (Q[0] - P[0])) * 100003 + n * P[1] + k * (Q[1] - P[1])));
+      if (edgeCount.get(ek(line[0], line[1])) === 1 && bc(e, t) === 'D') for (const v of line) fixed[v] = 1;
+    }
+  } else if (bc !== 'neumann') fixed.set(onB);
   const dof = new Int32Array(nv).fill(-1); let N = 0;
-  for (let v = 0; v < nv; v++) if (!onB[v] || bc === 'neumann') dof[v] = N++;
+  for (let v = 0; v < nv; v++) if (!fixed[v]) dof[v] = N++;
   // Stiffness for a right isosceles triangle: weight 1/2 on each leg, 0 on the hypotenuse.
   const mass = new Float64Array(N), diag = new Float64Array(N), off = new Map();
   for (const [r, p, q] of tris) {
@@ -211,9 +241,9 @@ function tridiagEig(alpha, beta) {
 }
 // Lowest `count` eigenpairs of K u = λ M u. Lanczos on the inverse operator in the symmetric form
 // A = M^-1/2 K M^-1/2, with full reorthogonalization. Eigenvectors are returned as nodal values u (M-normalized).
-// A free drum's K is singular (constants have λ = 0), so for Neumann we work with K + σM (σ = 1) and subtract σ after.
+// A free drum's K is singular (constants have λ = 0), so when no vertex is clamped we work with K + σM (σ = 1) and subtract σ after.
 function eigs(m, count, steps = null, seed = 1) {
-  const N = m.N, ms = Array.from(m.mass, Math.sqrt), sigma = m.bc === 'neumann' ? 1 : 0;
+  const N = m.N, ms = Array.from(m.mass, Math.sqrt), sigma = m.N === m.nv ? 1 : 0;   // nothing clamped: K is singular, so shift
   if (sigma) m = { ...m, diag: m.diag.map((d, i) => d + sigma * m.mass[i]) };
   steps = Math.min(N, steps || Math.max(3 * count + 20, 40));
   const V = [], alpha = [], beta = [];
