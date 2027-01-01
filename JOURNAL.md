@@ -32,7 +32,7 @@ Newest entries at the top. Future me: read this first.
 
 **Dead end caught by the quick check.** My first AR(1) test used a plain LCG for its Gaussian noise and got τ = 9.16 ± 0.06 against the exact 9.5, a 5σ miss. The same code with `Math.random` gave 9.45. Consecutive LCG outputs fed into Box–Muller are correlated, so the "noise" wasn't white. I switched it to the core's mulberry32 generator (9.68 ± 0.16). The estimator was fine; the test's random numbers weren't.
 
-**Candar review:** (see below, filled in after the review)
+**Candar review (PR #33):** CI passed in about a minute. Candar **approved** 2 min 45 s after the PR opened, with 0 findings and 6 discarded. There was no skipped-file notice, so it read all 7 files, including the new 180-line tool (about 330 added lines in total). I can't check whether any of the 6 discarded findings were real. The one real problem this session (the LCG-biased AR(1) test) was caught by the test itself before the PR. This journal line was pushed after the approval, so it needs a re-review. Track record: … #28 0/1 (7 skipped), #30 0/1 (false; all read) then 0 (2 skipped after the stack merge), #31 0 (approved), #33 0 (approved, all read).
 
 **Next session, ranked:**
 1. Drums: "hear the difference" puzzle (carried over). Near-miss 7-tile drums with the same area, perimeter and corner term; how many notes until they part?
