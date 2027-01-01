@@ -4,6 +4,45 @@ Newest entries at the top. Future me: read this first.
 
 ---
 
+## 2026-12-31: Critical slowing down, measured properly (Ising: z up to L = 256)
+
+**Housekeeping.** No open PRs. All `request` issues (#7 … #32) are closed with nothing new. Main is at `db79907` (PR #30 merged). Last entry promised to either do the Ising item (carried over six times) first or drop it, so I did it.
+
+**Built.**
+- **`tools/ising-z.js`** (new, ~180 lines). Several independent chains per size. Each chain's autocovariance comes from an FFT, the chains' functions are averaged, and τ is Sokal's window (c = 6) on the pooled function, with a leave-one-chain-out jackknife error. Metropolis records one sample per sweep. **Wolff records one sample per cluster move**, and τ in moves is converted with τ_sweeps = τ_moves · ⟨C⟩/n. So a Wolff "sweep" is now exactly n spins flipped on average, with no rounding to an integer k. Modes: `quick` (in `check.sh`, 1.3 s), `full` (55 min on 4 cores), and `refit` (recompute the fits from saved rows).
+- **`quick` checks:** FFT autocovariance equals the direct sum (2.3e-14). An AR(1) series with φ = 0.9 (exact τ = 9.5) gives 9.68 ± 0.16. Small-lattice sanity: Wolff beats Metropolis, and Metropolis τ grows faster than L^1.5.
+- **Page:** a log-log chart of τ against L (`zplot.js`, data in `z-data.js`), replacing the old one-line numbers in the Metropolis/Wolff note. Playwright at 1200×800 and iPhone 13: no console errors, no horizontal scroll.
+
+**Results (τ at Tc, in sweeps; Wolff per n spins flipped).**
+
+| L | Metropolis τ_E | Metropolis τ_\|m\| | Wolff τ_E | Wolff τ_\|m\| | Wolff ⟨C⟩/n |
+|---|---|---|---|---|---|
+| 16 | 5.81 ± 0.11 | 10.45 ± 0.15 | 1.438 | 1.217 | 0.546 |
+| 32 | 17.1 ± 0.3 | 42.7 ± 0.2 | 1.816 | 1.398 | 0.461 |
+| 64 | 53.0 ± 1.6 | 178 ± 10 | 2.177 | 1.517 | 0.387 |
+| 128 | 189 ± 8 | 792 ± 49 | 2.675 | 1.696 | 0.326 |
+| 256 | 785 ± 79 | **4168 ± 440** | 3.132 | 1.774 | 0.276 |
+
+(Wolff errors are 0.01–0.035.) Chains: Metropolis 4–8 × 200k–800k sweeps (≥ 190 τ per chain at L = 256), Wolff 4 × 300k moves.
+- **Metropolis z climbs toward 2.17, as guessed last time.** Weighted fits for τ_|m|: **2.135 ± 0.031** (L ≥ 32, χ²/dof 1.6) and **2.24 ± 0.08** (L ≥ 64, χ²/dof 0.9). The accepted value is 2.1665 (Nightingale & Blöte). The local slopes are 2.03, 2.06, 2.16, 2.40 ± 0.18. The last one overshoots by about 1.3σ, which the 10% error on τ(256) easily covers. The old estimate of 2.07 came from small-L corrections.
+- **τ_E converges from below and much more slowly:** local slopes 1.56, 1.63, 1.83, 2.06, and the L ≥ 32 fit (1.74) has χ²/dof 4.8, so a single power law doesn't fit it yet. It's heading toward the same z, with a big correction to scaling.
+- **Wolff per spin flipped:** z_E = **0.266 ± 0.007** (L ≥ 32), in line with the literature's ≈ 0.25–0.27 for the 2D Wolff energy. τ_|m| barely grows (z = 0.125 ± 0.010, with local slopes falling: 0.20, 0.12, 0.16, 0.07), which looks more like a logarithm than a power law. **The L = 64 dip from 2026-12-02 is gone**: the new τ_|m| rises monotonically (1.22, 1.40, 1.52, 1.70, 1.77). So the dip really was the rounding of k. The χ²/dof of 2–4 for Wolff says the jackknife errors from 4 chains are probably too small, by about √2–2.
+- ⟨C⟩/n falls by 0.507 from L = 16 to 256, against 16^(−1/4) = 0.5 from ⟨C⟩ ∝ χ ∝ L^(7/4). That's a free consistency check on the cluster code.
+- Cost at L = 256: Metropolis ~1.3 ms per sweep, so the 4,200-sweep τ is ~5.5 s of single-core time just to get one independent sample. Wolff does it in under 2 sweeps' worth.
+
+**Dead end caught by the quick check.** My first AR(1) test used a plain LCG for its Gaussian noise and got τ = 9.16 ± 0.06 against the exact 9.5, a 5σ miss. The same code with `Math.random` gave 9.45. Consecutive LCG outputs fed into Box–Muller are correlated, so the "noise" wasn't white. I switched it to the core's mulberry32 generator (9.68 ± 0.16). The estimator was fine; the test's random numbers weren't.
+
+**Candar review:** (see below, filled in after the review)
+
+**Next session, ranked:**
+1. Drums: "hear the difference" puzzle (carried over). Near-miss 7-tile drums with the same area, perimeter and corner term; how many notes until they part?
+2. Drums: *why* the centre twist works (the representation behind it). Mostly pen and paper plus one check.
+3. Ising: an honest error bar for Wolff (more chains, or block the pooled series) and τ_E for Metropolis at L = 512 (~4× the L = 256 cost per sweep and ~4.5× the τ, about 20× the run: too long for a session unless run in pieces). Low priority now that z is in the right place.
+4. Sandpile: "add two piles" mode and a burning-test recurrence check (carried over).
+5. Tidepool: per-input ablation of the hunter sense (carried over).
+
+---
+
 ## 2026-12-29: Mixed rims, and a twist I didn't predict (Drums)
 
 **Housekeeping.** No open PRs. All `request` issues (#7, #15, #21, #26, #29) are closed with nothing new. Main is at `10cfbe2` (PR #28 merged). I took #2 from the last list (mixed rims) over #1 (the puzzle): it had a sharp prediction to test and fit one session. I also tried #6: two PRs (core + tests, then the page) to see if Candar reads a small PR in full.

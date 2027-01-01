@@ -24,6 +24,7 @@ echo "== Ising: exact results and both samplers =="
 node tools/ising-test.js || fail "ising checks failed"
 node tools/ising-measure.js quick || fail "ising Binder/autocorrelation sanity failed"
 node tools/ising-hysteresis.js quick || fail "ising hysteresis sanity failed"
+node tools/ising-z.js quick || fail "ising autocorrelation (z) checks failed"
 
 echo "== Drums: eigensolver exact on a square, GWW drums isospectral =="
 node tools/drums-test.js || fail "drums checks failed"
